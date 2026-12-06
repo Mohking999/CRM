@@ -1,0 +1,399 @@
+import { useEffect, useRef, useState } from 'react';
+import { ChevronRight, Link2, PanelLeft, PanelLeftOpen, Settings } from 'lucide-react';
+import { figmaAssets } from '../assets/figma';
+import type { UserProfile } from '../config/appConfig';
+import type { AppMenuItem, PageId, SettingsTabId } from '../types/crm';
+
+interface SidebarProps {
+  activePage: PageId;
+  brandName: string;
+  appMenu: AppMenuItem[];
+  profile: UserProfile;
+  collapsed: boolean;
+  unreadNotifications: number;
+  isNotificationsOpen: boolean;
+  isFlowOpen: boolean;
+  onNavigate: (page: PageId) => void;
+  onToggleCollapse: () => void;
+  onOpenSearch: () => void;
+  onToggleNotifications: () => void;
+  onToggleFlow: () => void;
+  onOpenSettings: (tab?: SettingsTabId) => void;
+  onOpenDocumentation: () => void;
+  onOpenAbout: () => void;
+  onOpenCloud: () => void;
+}
+
+const NAV_ITEMS: { id: PageId; label: string; icon: string }[] = [
+  { id: 'home', label: 'Home', icon: figmaAssets.nav.home },
+  { id: 'dashboard', label: 'Dashboard', icon: figmaAssets.nav.dashboard },
+  { id: 'leads', label: 'Leads', icon: figmaAssets.nav.leads },
+  { id: 'deals', label: 'Deals', icon: figmaAssets.nav.deals },
+  { id: 'contacts', label: 'Contacts', icon: figmaAssets.nav.contacts },
+  { id: 'organizations', label: 'Organizations', icon: figmaAssets.nav.organizations },
+  { id: 'notes', label: 'Notes', icon: figmaAssets.nav.notes },
+  { id: 'tasks', label: 'Tasks', icon: figmaAssets.nav.tasks },
+  { id: 'call-logs', label: 'Call Logs', icon: figmaAssets.nav.callLogs },
+];
+
+const VALID_PAGES = new Set<string>(NAV_ITEMS.map((i) => i.id));
+
+function resolveMenuIcon(iconKey?: AppMenuItem['iconKey']) {
+  if (iconKey === 'apps') return figmaAssets.settings.appMenu.apps;
+  if (iconKey === 'settings') return figmaAssets.settings.appMenu.previewSettings;
+  if (iconKey === 'cloud') return figmaAssets.settings.appMenu.cloud;
+  if (iconKey === 'help') return figmaAssets.settings.appMenu.previewHelp;
+  if (iconKey === 'docs') return figmaAssets.settings.appMenu.docs;
+  if (iconKey === 'about') return figmaAssets.settings.appMenu.about;
+  return null;
+}
+
+export function Sidebar({
+  activePage,
+  brandName,
+  appMenu,
+  profile,
+  collapsed,
+  unreadNotifications,
+  isNotificationsOpen,
+  isFlowOpen,
+  onNavigate,
+  onToggleCollapse,
+  onOpenSearch,
+  onToggleNotifications,
+  onToggleFlow,
+  onOpenSettings,
+  onOpenDocumentation,
+  onOpenAbout,
+  onOpenCloud,
+}: SidebarProps) {
+  const [appMenuOpen, setAppMenuOpen] = useState(false);
+  const [expandedSubmenuId, setExpandedSubmenuId] = useState<string | null>(null);
+  const appMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleOutside = (e: MouseEvent) => {
+      if (appMenuRef.current && !appMenuRef.current.contains(e.target as Node)) {
+        setAppMenuOpen(false);
+        setExpandedSubmenuId(null);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, []);
+
+  const handleMenuItemClick = (item: AppMenuItem) => {
+    if (item.kind === 'submenu' || (item.children && item.children.length > 0)) {
+      setExpandedSubmenuId((prev) => (prev === item.id ? null : item.id));
+      return;
+    }
+    setAppMenuOpen(false);
+    setExpandedSubmenuId(null);
+
+    if (item.id === 'menu-settings') {
+      onOpenSettings('preferences');
+    } else if (item.id === 'menu-cloud') {
+      onOpenCloud();
+    } else if (item.id === 'menu-help' || item.id === 'menu-docs') {
+      onOpenDocumentation();
+    } else if (item.id === 'menu-about') {
+      onOpenAbout();
+    } else if (item.id === 'menu-apps') {
+      onNavigate('home');
+    } else if (item.url) {
+      const cleaned = item.url.replace(/^#\/?/, '').trim();
+      if (VALID_PAGES.has(cleaned)) {
+        onNavigate(cleaned as PageId);
+      } else if (/^https?:\/\//i.test(item.url)) {
+        window.open(item.url, '_blank', 'noopener,noreferrer');
+      }
+    }
+  };
+
+  if (collapsed) {
+    return (
+      <aside className="flex h-full w-[56px] shrink-0 flex-col items-center justify-between border-r border-[#ededed] bg-[#f8f8f8] py-2 select-none">
+        <div className="flex w-full flex-col items-center gap-1 px-2">
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            title="Expand sidebar"
+            className="flex h-[36px] w-full items-center justify-center rounded-[8px] text-[#7c7c7c] transition-colors hover:bg-[#efefef] hover:text-[#171717]"
+          >
+            <PanelLeftOpen className="size-4" />
+          </button>
+
+          <div className="my-1 flex w-full flex-col gap-1 border-b border-[#ededed] pb-2">
+            <button
+              type="button"
+              onClick={onOpenSearch}
+              title="Search (Ctrl + K)"
+              className="flex h-[28px] w-full items-center justify-center rounded-[8px] hover:bg-[#efefef]"
+            >
+              <img alt="Search" src={figmaAssets.nav.search} className="size-4" />
+            </button>
+            <button
+              type="button"
+              onClick={onToggleNotifications}
+              title="Notifications"
+              className={`relative flex h-[28px] w-full items-center justify-center rounded-[8px] transition-colors ${
+                isNotificationsOpen ? 'bg-white shadow-nav-active' : 'hover:bg-[#efefef]'
+              }`}
+            >
+              <img alt="Notifications" src={figmaAssets.nav.notifications} className="size-4" />
+              {unreadNotifications > 0 && (
+                <span className="absolute right-2 top-1.5 size-1.5 rounded-full bg-[#171717]" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={onToggleFlow}
+              title="Flow (Ctrl + I)"
+              className={`flex h-[28px] w-full items-center justify-center rounded-[8px] transition-colors ${
+                isFlowOpen ? 'bg-white shadow-nav-active' : 'hover:bg-[#efefef]'
+              }`}
+            >
+              <img alt="Flow" src={figmaAssets.nav.flow} className="size-4" />
+            </button>
+          </div>
+
+          <nav className="flex w-full flex-col gap-1">
+            {NAV_ITEMS.map((item) => {
+              const active = activePage === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onNavigate(item.id)}
+                  title={item.label}
+                  className={`flex h-[28px] w-full items-center justify-center rounded-[8px] transition-colors ${
+                    active ? 'bg-white shadow-nav-active' : 'hover:bg-[#efefef]'
+                  }`}
+                >
+                  <img alt={item.label} src={item.icon} className="size-4" />
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => onOpenSettings('profile')}
+          title={`${profile.name} — Settings`}
+          className="relative flex size-9 items-center justify-center rounded-[8px] hover:bg-[#efefef]"
+        >
+          <span className="flex size-6 items-center justify-center rounded-full bg-[#f3f3f3] text-[14px] font-medium uppercase text-[#7c7c7c]">
+            {profile.initial}
+          </span>
+          <span className="absolute bottom-1.5 right-1.5 size-2 rounded-full bg-[#43ac79] ring-2 ring-white" />
+        </button>
+      </aside>
+    );
+  }
+
+  return (
+    <aside className="flex h-full w-[240px] shrink-0 flex-col border-r border-[#ededed] bg-[#f8f8f8] p-[8px] select-none">
+      {/* Brand header + App Menu */}
+      <div
+        ref={appMenuRef}
+        className="relative flex h-[36px] w-full shrink-0 items-center justify-between rounded-[8px] px-[4px]"
+      >
+        <button
+          type="button"
+          onClick={() => setAppMenuOpen((prev) => !prev)}
+          className="flex items-center gap-[8px] rounded-[6px] px-1 py-1 text-left transition-colors hover:bg-[#efefef] focus:outline-none"
+        >
+          <div className="relative size-[24px] shrink-0 overflow-hidden rounded-[8px]">
+            <img alt="" src={figmaAssets.logoBg} className="absolute inset-0 size-full" />
+            <div className="absolute inset-[30.1%_21.4%_23.08%_21.4%]">
+              <img alt="CRM" src={figmaAssets.logoMark} className="size-full" />
+            </div>
+          </div>
+          <span className="text-[14px] font-medium leading-[14px] tracking-[0.21px] text-[#0f0f0f]">
+            {brandName}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={onToggleCollapse}
+          title="Collapse sidebar"
+          className="flex size-[24px] items-center justify-center rounded-[6px] text-[#7c7c7c] transition-colors hover:bg-[#efefef] hover:text-[#171717]"
+        >
+          <PanelLeft className="size-4" strokeWidth={1.75} />
+        </button>
+
+        {appMenuOpen && (
+          <div className="shadow-menu-popover absolute left-[4px] top-[40px] z-40 w-[224px] rounded-[12px] bg-white p-[6px]">
+            {appMenu
+              .filter((m) => !m.hidden)
+              .map((item) => {
+                if (item.kind === 'divider') {
+                  return <div key={item.id} className="my-1 h-[1px] bg-[#ededed]" />;
+                }
+                const icon = resolveMenuIcon(item.iconKey);
+                const isSubOpen = expandedSubmenuId === item.id;
+                const hasSub = item.kind === 'submenu' || (item.children && item.children.length > 0);
+                return (
+                  <div key={item.id}>
+                    <button
+                      type="button"
+                      onClick={() => handleMenuItemClick(item)}
+                      className="flex w-full items-center justify-between rounded-[8px] px-2 py-1.5 text-left text-[13px] text-[#171717] hover:bg-[#f3f3f3]"
+                    >
+                      <span className="flex items-center gap-2">
+                        {icon ? (
+                          <img alt="" src={icon} className="size-[14px]" />
+                        ) : (
+                          <Link2 className="size-[14px] text-[#525252]" />
+                        )}
+                        <span>{item.label}</span>
+                      </span>
+                      {(item.iconKey === 'apps' || hasSub) && (
+                        <ChevronRight
+                          className={`size-3.5 text-[#7c7c7c] transition-transform ${
+                            isSubOpen ? 'rotate-90' : ''
+                          }`}
+                        />
+                      )}
+                    </button>
+                    {isSubOpen && item.children && (
+                      <div className="ml-4 mt-0.5 flex flex-col gap-0.5 border-l border-[#ededed] pl-2">
+                        {item.children
+                          .filter((c) => !c.hidden)
+                          .map((child) => {
+                            const cIcon = resolveMenuIcon(child.iconKey);
+                            return (
+                              <button
+                                key={child.id}
+                                type="button"
+                                onClick={() => handleMenuItemClick(child)}
+                                className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1 text-left text-[12px] text-[#383838] hover:bg-[#f3f3f3]"
+                              >
+                                {cIcon ? (
+                                  <img alt="" src={cIcon} className="size-[13px]" />
+                                ) : (
+                                  <Link2 className="size-[13px] text-[#525252]" />
+                                )}
+                                <span>{child.label}</span>
+                              </button>
+                            );
+                          })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+          </div>
+        )}
+      </div>
+
+      {/* Scrollable nav area */}
+      <div className="mt-[8px] flex min-h-0 flex-1 flex-col gap-[4px] overflow-y-auto">
+        <div className="flex flex-col gap-[4px] pb-[12px]">
+          <button
+            type="button"
+            onClick={onOpenSearch}
+            className="flex h-[28px] w-full items-center rounded-[8px] pl-[8px] pr-[4px] text-left transition-colors hover:bg-[#efefef]"
+          >
+            <img alt="" src={figmaAssets.nav.search} className="size-[16px] shrink-0" />
+            <span className="ml-[8px] flex-1 truncate text-[13px] leading-[14.95px] tracking-[0.26px] text-[#525252]">
+              Search
+            </span>
+            <span className="inline-flex h-[22px] items-center gap-[2px] rounded-[4px] bg-[#f3f3f3] px-[6px] text-[11px] uppercase tracking-[0.26px] text-[#7c7c7c]">
+              <span>Ctrl</span>
+              <span className="font-mono text-[10px] opacity-60">+</span>
+              <span>K</span>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleNotifications}
+            className={`flex h-[28px] w-full items-center rounded-[8px] pl-[8px] pr-[8px] text-left transition-colors ${
+              isNotificationsOpen
+                ? 'bg-white text-[#171717] shadow-nav-active'
+                : 'text-[#525252] hover:bg-[#efefef]'
+            }`}
+          >
+            <img alt="" src={figmaAssets.nav.notifications} className="size-[16px] shrink-0" />
+            <span className="ml-[8px] flex-1 truncate text-[13px] leading-[14.95px] tracking-[0.26px]">
+              Notifications
+            </span>
+            {unreadNotifications > 0 && (
+              <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#171717] px-1 text-[11px] font-medium text-white">
+                {unreadNotifications}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleFlow}
+            className={`flex h-[28px] w-full items-center rounded-[8px] pl-[8px] pr-[4px] text-left transition-colors ${
+              isFlowOpen
+                ? 'bg-white text-[#171717] shadow-nav-active'
+                : 'text-[#525252] hover:bg-[#efefef]'
+            }`}
+          >
+            <img alt="" src={figmaAssets.nav.flow} className="size-[16px] shrink-0" />
+            <span className="ml-[8px] flex-1 truncate text-[13px] leading-[14.95px] tracking-[0.26px]">
+              Flow
+            </span>
+            <span className="inline-flex h-[22px] items-center gap-[2px] rounded-[4px] bg-[#f3f3f3] px-[6px] text-[11px] uppercase tracking-[0.26px] text-[#7c7c7c]">
+              <span>Ctrl</span>
+              <span className="font-mono text-[10px] opacity-60">+</span>
+              <span>I</span>
+            </span>
+          </button>
+        </div>
+
+        {/* Main CRM entity links */}
+        <nav className="flex flex-col gap-[4px]">
+          {NAV_ITEMS.map((item) => {
+            const active = activePage === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onNavigate(item.id)}
+                className={`flex h-[28px] w-full items-center rounded-[8px] pl-[8px] pr-[8px] text-left transition-colors ${
+                  active
+                    ? 'bg-white text-[#171717] shadow-nav-active'
+                    : 'text-[#525252] hover:bg-[#efefef]'
+                }`}
+              >
+                <img alt="" src={item.icon} className="size-[16px] shrink-0" />
+                <span className="ml-[8px] truncate text-[13px] leading-[17.55px] tracking-[0.26px]">
+                  {item.label}
+                </span>
+              </button>
+            );
+          })}
+        </nav>
+      </div>
+
+      {/* Bottom profile & settings */}
+      <div className="flex shrink-0 flex-col gap-[4px] border-t border-[#ededed] pt-[8px]">
+        <button
+          type="button"
+          onClick={() => onOpenSettings('preferences')}
+          className="group flex h-[36px] w-full items-center justify-between rounded-[8px] px-[6px] text-left transition-colors hover:bg-[#efefef]"
+        >
+          <div className="flex min-w-0 items-center">
+            <div className="relative flex size-[24px] shrink-0 items-center justify-center rounded-full bg-[#f3f3f3]">
+              <span className="text-[14px] font-medium uppercase leading-[18.9px] tracking-[0.28px] text-[#7c7c7c]">
+                {profile.initial}
+              </span>
+              <span className="absolute left-[16px] top-[16px] size-[8px] rounded-full bg-[#43ac79] shadow-[0px_0px_0px_2px_white]" />
+            </div>
+            <span className="ml-[8px] truncate text-[13px] leading-[17.55px] tracking-[0.26px] text-[#171717]">
+              {profile.name}
+            </span>
+          </div>
+          <Settings className="size-[14px] shrink-0 text-[#7c7c7c] opacity-0 transition-opacity group-hover:opacity-100" />
+        </button>
+      </div>
+    </aside>
+  );
+}
