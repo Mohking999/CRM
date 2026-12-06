@@ -23,14 +23,14 @@ export const CURRENCY_SYMBOLS: Record<string, string> = {
 
 export function formatMoney(
   amount: number,
-  currency = 'USD',
+  currency = 'DZD',
   precision = 0,
   numberFormat: CrmSettings['numberFormat'] = '#,###.##'
 ): string {
   const symbol = CURRENCY_SYMBOLS[currency] ?? '$';
   const locale =
     numberFormat === '#.###,##'
-      ? 'de-DE'
+      ? 'fr-DZ'
       : numberFormat === '#,##,###.##'
         ? 'en-IN'
         : 'en-US';
@@ -109,7 +109,7 @@ function inferCompanyFromDomain(domainOrEmail: string) {
     companyName: companyName || host,
     industry: matchedIndustry,
     employees: '11-50',
-    territory: host.endsWith('.eu') || host.endsWith('.fr') || host.endsWith('.de') ? 'Europe' : 'North America',
+    territory: 'Algeria',
     website,
   };
 }
@@ -418,7 +418,7 @@ export function convertLeadToDeal(prevState: CrmState, lead: Lead): { nextState:
           id: `organizations-${Date.now() + 2}`,
           name: lead.organization,
           employees: '11-50',
-          territory: 'North America',
+          territory: 'Algeria',
           industry: 'Software',
           website: lead.website || '',
           createdAt: nowIso,

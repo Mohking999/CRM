@@ -119,7 +119,7 @@ export function DashboardView({
           )}
         </div>
 
-        {/* Sales User dropdown */}
+        {/* Workspace user filter */}
         <div className="relative" ref={userRef}>
           <button
             type="button"
@@ -127,7 +127,7 @@ export function DashboardView({
             className="flex h-[28px] w-[188px] items-center justify-between rounded-[8px] border border-[#e2e2e2] bg-white px-[8px] text-[14px] tracking-[0.28px] hover:bg-[#fafafa]"
           >
             <span className={`truncate ${selectedUser ? 'text-[#171717]' : 'text-[#999999]'}`}>
-              {selectedUser || 'Sales User'}
+              {selectedUser || 'All users'}
             </span>
             <ChevronDown className="size-[14px] shrink-0 text-[#7c7c7c]" strokeWidth={1.75} />
           </button>

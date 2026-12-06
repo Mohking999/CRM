@@ -10,4 +10,14 @@ const githubPagesBase = repoName && !isUserSite ? `/${repoName}/` : '/';
 export default defineConfig({
   base: process.env.VITE_BASE_PATH ?? githubPagesBase,
   plugins: [react(), tailwindcss()],
+  server: {
+    proxy: {
+      '/api': 'http://localhost:3001',
+    },
+  },
+  preview: {
+    proxy: {
+      '/api': 'http://localhost:3001',
+    },
+  },
 });

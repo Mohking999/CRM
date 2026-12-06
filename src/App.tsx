@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   CreateRecordModal,
   InfoModal,
@@ -13,6 +13,7 @@ import { SearchCommandModal } from './components/SearchCommandModal';
 import { SettingsModal } from './components/SettingsModal';
 import { Sidebar } from './components/Sidebar';
 import { TopHeader } from './components/TopHeader';
+import { AuthGate } from './components/AuthGate';
 import { APP_CONFIG, type UserProfile } from './config/appConfig';
 import { createEmptyState, DEFAULT_SETTINGS, INITIAL_CRM_STATE } from './data/initialData';
 import type {
@@ -29,9 +30,11 @@ import type {
   PageId,
   SettingsTabId,
   SimpleSettingEntry,
+  TeamUser,
   Task,
   ViewMode,
 } from './types/crm';
+import { crmApi, type AuthUser } from './utils/api';
 import {
   applyCrmRulesOnSave,
   convertLeadToDeal,
@@ -43,78 +46,68 @@ import { DashboardView } from './views/DashboardView';
 import { EntityListView } from './views/EntityListView';
 import { HomeView } from './views/HomeView';
 
-function loadInitialState(): CrmState {
-  try {
-    const raw = localStorage.getItem(APP_CONFIG.storageKey);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<CrmState>;
-      const profile = parsed.profile ?? APP_CONFIG.defaultUser;
-      return {
-        ...INITIAL_CRM_STATE,
-        ...parsed,
-        profile,
-        settings: {
-          ...DEFAULT_SETTINGS,
-          ...(parsed.settings ?? {}),
-          general: {
-            ...DEFAULT_SETTINGS.general,
-            ...(parsed.settings?.general ?? {}),
-          },
-          dashboardConfig: {
-            ...DEFAULT_SETTINGS.dashboardConfig,
-            ...(parsed.settings?.dashboardConfig ?? {}),
-          },
-          showHomeWidgets: {
-            ...DEFAULT_SETTINGS.showHomeWidgets,
-            ...(parsed.settings?.showHomeWidgets ?? {}),
-          },
-          users:
-            parsed.settings?.users && parsed.settings.users.length > 0
-              ? parsed.settings.users
-              : [
-                  {
-                    id: 'user-owner',
-                    name: profile.name,
-                    email: profile.email,
-                    role: 'Admin',
-                    status: 'Active',
-                    joinedAt: 'Workspace creator',
-                  },
-                ],
-          customViews: parsed.settings?.customViews ?? [],
-          cloudAccount: {
-            ...DEFAULT_SETTINGS.cloudAccount,
-            ...(parsed.settings?.cloudAccount ?? {}),
-          },
-          enrichment: {
-            ...DEFAULT_SETTINGS.enrichment,
-            ...(parsed.settings?.enrichment ?? {}),
-            rules: {
-              ...DEFAULT_SETTINGS.enrichment.rules,
-              ...(parsed.settings?.enrichment?.rules ?? {}),
-            },
-          },
-          telephony: {
-            ...DEFAULT_SETTINGS.telephony,
-            ...(parsed.settings?.telephony ?? {}),
-          },
-          erpnext: {
-            ...DEFAULT_SETTINGS.erpnext,
-            ...(parsed.settings?.erpnext ?? {}),
-          },
-        },
-      };
-    }
-  } catch {
-    // ignore storage errors
-  }
-  return INITIAL_CRM_STATE;
-}
-
 const DEFAULT_SORT: SortConfig = { field: 'lastModified', direction: 'asc' };
 
 export function App() {
-  const [crmState, setCrmState] = useState<CrmState>(loadInitialState);
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [checkingSession, setCheckingSession] = useState(true);
+  const [authError, setAuthError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    crmApi.session()
+      .then(({ user: sessionUser }) => {
+        if (active) setUser(sessionUser);
+      })
+      .catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : 'Could not verify the session.';
+        if (active && !message.includes('Authentication required') && !message.includes('session has expired')) {
+          setAuthError(message);
+        }
+      })
+      .finally(() => {
+        if (active) setCheckingSession(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  if (checkingSession) {
+    return <main className="flex min-h-screen items-center justify-center bg-white text-[14px] text-[#737373]">Loading workspace…</main>;
+  }
+  if (!user) {
+    return <AuthGate initialError={authError} onAuthenticated={setUser} />;
+  }
+
+  const signOut = async () => {
+    await crmApi.logout();
+    setUser(null);
+  };
+  return <CrmWorkspace currentUser={user} onSignOut={signOut} />;
+}
+
+function CrmWorkspace({
+  currentUser,
+  onSignOut,
+}: {
+  currentUser: AuthUser;
+  onSignOut: () => Promise<void>;
+}) {
+  const [crmState, setCrmState] = useState<CrmState>(() => ({
+    ...INITIAL_CRM_STATE,
+    profile: {
+      name: currentUser.name,
+      shortName: currentUser.shortName,
+      initial: currentUser.name.charAt(0).toLowerCase() || 'u',
+      email: currentUser.email,
+    },
+    settings: { ...DEFAULT_SETTINGS, users: [currentUser] },
+  }));
+  const [stateLoaded, setStateLoaded] = useState(false);
+  const [stateLoadFailed, setStateLoadFailed] = useState(false);
+  const [persistenceError, setPersistenceError] = useState('');
+  const importedLegacyState = useRef(false);
   const [activePage, setActivePage] = useState<PageId>('home');
   const [viewModeByPage, setViewModeByPage] = useState<Partial<Record<PageId, ViewMode>>>({});
   const [filtersByEntity, setFiltersByEntity] = useState<
@@ -150,12 +143,114 @@ export function App() {
   const [dashboardRefreshTick, setDashboardRefreshTick] = useState(0);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(APP_CONFIG.storageKey, JSON.stringify(crmState));
-    } catch {
-      // ignore storage errors
-    }
-  }, [crmState]);
+    let active = true;
+    crmApi.loadState()
+      .then(({ state, users }) => {
+        if (!active) return;
+        let legacyState: Partial<CrmState> | null = null;
+        if (!state) {
+          try {
+            const raw = localStorage.getItem(APP_CONFIG.storageKey);
+            if (raw) {
+              const parsed = JSON.parse(raw) as Partial<CrmState>;
+              if (parsed && (Array.isArray(parsed.leads) || Array.isArray(parsed.contacts))) {
+                legacyState = parsed;
+                importedLegacyState.current = true;
+              } else {
+                setPersistenceError('The previous browser workspace could not be imported because its data format is invalid.');
+              }
+            }
+          } catch {
+            setPersistenceError('The previous browser workspace could not be imported. Its local backup was left untouched.');
+          }
+        }
+        const savedState = state ?? legacyState;
+        setCrmState({
+            ...INITIAL_CRM_STATE,
+            ...(savedState ?? {}),
+            profile: {
+              name: currentUser.name,
+              shortName: currentUser.shortName,
+              initial: currentUser.name.charAt(0).toLowerCase() || 'u',
+              email: currentUser.email,
+            },
+            settings: {
+              ...DEFAULT_SETTINGS,
+              ...(savedState?.settings ?? {}),
+              general: {
+                ...DEFAULT_SETTINGS.general,
+                ...(savedState?.settings?.general ?? {}),
+              },
+              timezone: 'Africa/Algiers',
+              currency: 'DZD',
+              numberFormat: '#.###,##',
+              dateFormat: 'DD/MM/YYYY',
+              dashboardConfig: {
+                ...DEFAULT_SETTINGS.dashboardConfig,
+                ...(savedState?.settings?.dashboardConfig ?? {}),
+              },
+              showHomeWidgets: {
+                ...DEFAULT_SETTINGS.showHomeWidgets,
+                ...(savedState?.settings?.showHomeWidgets ?? {}),
+              },
+              users: users.length ? users : [currentUser],
+              cloudAccount: {
+                ...DEFAULT_SETTINGS.cloudAccount,
+                ...(savedState?.settings?.cloudAccount ?? {}),
+              },
+              enrichment: {
+                ...DEFAULT_SETTINGS.enrichment,
+                ...(savedState?.settings?.enrichment ?? {}),
+                rules: {
+                  ...DEFAULT_SETTINGS.enrichment.rules,
+                  ...(savedState?.settings?.enrichment?.rules ?? {}),
+                },
+              },
+              telephony: {
+                ...DEFAULT_SETTINGS.telephony,
+                ...(savedState?.settings?.telephony ?? {}),
+              },
+              erpnext: {
+                ...DEFAULT_SETTINGS.erpnext,
+                ...(savedState?.settings?.erpnext ?? {}),
+              },
+            },
+            organizations: (savedState?.organizations ?? INITIAL_CRM_STATE.organizations).map(
+              (organization) => ({ ...organization, territory: 'Algeria' })
+            ),
+        });
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setPersistenceError(error instanceof Error ? error.message : 'Could not load CRM data.');
+          setStateLoadFailed(true);
+        }
+      })
+      .finally(() => {
+        if (active) setStateLoaded(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [currentUser]);
+
+  useEffect(() => {
+    if (!stateLoaded || stateLoadFailed) return;
+    const timer = window.setTimeout(() => {
+      void crmApi.saveState(crmState)
+        .then(() => {
+          if (importedLegacyState.current) {
+            localStorage.removeItem(APP_CONFIG.storageKey);
+            importedLegacyState.current = false;
+          }
+          setPersistenceError('');
+        })
+        .catch((error: unknown) =>
+          setPersistenceError(error instanceof Error ? error.message : 'Could not save CRM data.')
+        );
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [crmState, stateLoaded, stateLoadFailed]);
 
   useEffect(() => {
     const applyThemeAndBrand = () => {
@@ -412,7 +507,7 @@ export function App() {
         type: 'Outgoing',
         status: 'Completed',
         duration: '04m 15s',
-        fromNumber: '+1 415 555 0100',
+        fromNumber: '+213 555 0100',
         toNumber: phoneNumber,
         note: `Initiated via ${medium}`,
         createdAt: new Date().toISOString(),
@@ -632,7 +727,61 @@ export function App() {
   }, []);
 
   const handleUpdateProfile = useCallback((profile: UserProfile) => {
-    setCrmState((prev) => ({ ...prev, profile }));
+    void crmApi.updateProfile(profile)
+      .then(({ user: updatedUser }) => {
+        setCrmState((prev) => ({
+          ...prev,
+          profile,
+          settings: {
+            ...prev.settings,
+            users: prev.settings.users.map((user) =>
+              user.id === updatedUser.id
+                ? { ...user, name: updatedUser.name, email: updatedUser.email }
+                : user
+            ),
+          },
+        }));
+        setPersistenceError('');
+      })
+      .catch((error: unknown) =>
+        setPersistenceError(error instanceof Error ? error.message : 'Could not update profile.')
+      );
+  }, []);
+
+  const handleCreateUser = useCallback(
+    async (input: {
+      name: string;
+      email: string;
+      password: string;
+      role: TeamUser['role'];
+    }) => {
+      const { user } = await crmApi.createUser(input);
+      setCrmState((prev) => ({
+        ...prev,
+        settings: { ...prev.settings, users: [...prev.settings.users, user] },
+      }));
+      return user;
+    },
+    []
+  );
+
+  const handleUpdateUserRole = useCallback(async (id: string, role: TeamUser['role']) => {
+    const { user } = await crmApi.updateUserRole(id, role);
+    setCrmState((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        users: prev.settings.users.map((entry) => (entry.id === id ? user : entry)),
+      },
+    }));
+  }, []);
+
+  const handleDeleteUser = useCallback(async (id: string) => {
+    await crmApi.deleteUser(id);
+    setCrmState((prev) => ({
+      ...prev,
+      settings: { ...prev.settings, users: prev.settings.users.filter((user) => user.id !== id) },
+    }));
   }, []);
 
   const handleUpdateSettings = useCallback(
@@ -655,6 +804,30 @@ export function App() {
 
   const unreadCount = crmState.notifications.filter((n) => !n.read).length;
 
+  if (!stateLoaded) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-white text-[14px] text-[#737373]">
+        Loading CRM data…
+      </main>
+    );
+  }
+  if (stateLoadFailed) {
+    return (
+      <main className="flex min-h-screen flex-col items-center justify-center gap-3 bg-white px-4 text-center">
+        <p role="alert" className="text-[14px] text-red-700">
+          {persistenceError || 'Could not load CRM data.'}
+        </p>
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="btn-accent rounded-[8px] px-4 py-2 text-[13px] font-medium text-white"
+        >
+          Retry
+        </button>
+      </main>
+    );
+  }
+
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-white text-[#171717]">
       <Sidebar
@@ -665,6 +838,7 @@ export function App() {
         profile={crmState.profile}
         theme={crmState.settings.theme}
         presence={crmState.settings.userPresence}
+        canResetWorkspace={currentUser.role !== 'Worker'}
         collapsed={sidebarCollapsed}
         unreadNotifications={unreadCount}
         isNotificationsOpen={notificationsOpen}
@@ -686,12 +860,20 @@ export function App() {
         onResetWorkspace={() =>
           setCrmState((prev) => createEmptyState(prev.profile, prev.settings))
         }
+        onSignOut={() => void onSignOut().catch((error: unknown) =>
+          setPersistenceError(error instanceof Error ? error.message : 'Could not sign out.')
+        )}
         onOpenDocumentation={() => setInfoModal('documentation')}
         onOpenAbout={() => setInfoModal('about')}
         onOpenCloud={() => setInfoModal('cloud')}
       />
 
       <main className="flex min-w-0 flex-1 flex-col overflow-hidden bg-white">
+        {persistenceError && (
+          <div role="alert" className="border-b border-red-200 bg-red-50 px-4 py-2 text-[13px] text-red-700">
+            {persistenceError}
+          </div>
+        )}
         <TopHeader
           page={activePage}
           viewMode={currentViewMode}
@@ -908,9 +1090,13 @@ export function App() {
           key={settingsModalTab}
           initialTab={settingsModalTab}
           crmState={crmState}
+          currentUser={currentUser}
           onClose={() => setSettingsModalTab(null)}
           onUpdateProfile={handleUpdateProfile}
           onUpdateSettings={handleUpdateSettings}
+          onCreateUser={handleCreateUser}
+          onUpdateUserRole={handleUpdateUserRole}
+          onDeleteUser={handleDeleteUser}
           onRestoreWorkspace={(nextState) => setCrmState(nextState)}
           onClearWorkspace={() =>
             setCrmState((prev) => createEmptyState(prev.profile, prev.settings))
@@ -929,8 +1115,8 @@ export function App() {
                 type: 'Outgoing',
                 status: 'Completed',
                 duration: '01m 00s',
-                fromNumber: '+1 415 555 0100',
-                toNumber: '+1 415 555 0199',
+                fromNumber: '+213 555 0100',
+                toNumber: '+213 555 0199',
                 note: `Verified ${provider} connection`,
                 lastModified: formatTimestamp(crmState.settings.timezone),
               },

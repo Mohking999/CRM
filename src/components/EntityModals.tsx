@@ -185,7 +185,7 @@ export function CreateRecordModal({
         id,
         name: form.name?.trim() || 'New Organization',
         employees: form.employees?.trim() || '11-50',
-        territory: form.territory?.trim() || 'North America',
+        territory: 'Algeria',
         industry: form.industry?.trim() || 'Software',
         website: form.website?.trim() || '',
         createdAt,
@@ -223,8 +223,8 @@ export function CreateRecordModal({
         type: (form.type as CallLog['type']) || 'Outgoing',
         status: (form.status as CallLog['status']) || 'Completed',
         duration: form.duration?.trim() || '05m 00s',
-        fromNumber: form.fromNumber?.trim() || '+1 415 555 0100',
-        toNumber: form.toNumber?.trim() || '+1 415 555 0199',
+        fromNumber: form.fromNumber?.trim() || '+213 555 0100',
+        toNumber: form.toNumber?.trim() || '+213 555 0199',
         note: form.note?.trim() || '',
         createdAt,
         lastModified,
@@ -285,7 +285,7 @@ export function CreateRecordModal({
                   label="Phone"
                   value={form.phone ?? ''}
                   onChange={(v) => setField('phone', v)}
-                  placeholder="+1 415 555 0100"
+                  placeholder="+213 555 0100"
                 />
                 <FieldInput
                   label="Website"
@@ -401,7 +401,7 @@ export function CreateRecordModal({
                   label="Mobile Number"
                   value={form.phone ?? ''}
                   onChange={(v) => setField('phone', v)}
-                  placeholder="+1 415 555 0100"
+                  placeholder="+213 555 0100"
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
@@ -453,8 +453,8 @@ export function CreateRecordModal({
                 />
                 <FieldSelect
                   label="Territory"
-                  value={form.territory ?? 'North America'}
-                  options={['North America', 'Europe', 'MENA', 'APAC', 'LATAM']}
+                  value="Algeria"
+                  options={['Algeria']}
                   onChange={(v) => setField('territory', v)}
                 />
               </div>
@@ -577,13 +577,13 @@ export function CreateRecordModal({
                   label="From Number"
                   value={form.fromNumber ?? ''}
                   onChange={(v) => setField('fromNumber', v)}
-                  placeholder="+1 415 555 0100"
+                  placeholder="+213 555 0100"
                 />
                 <FieldInput
                   label="To Number"
                   value={form.toNumber ?? ''}
                   onChange={(v) => setField('toNumber', v)}
-                  placeholder="+1 415 555 0142"
+                  placeholder="+213 555 0142"
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
@@ -865,7 +865,7 @@ export function RecordDetailModal({
             <button
               type="button"
               onClick={() => {
-                onQuickCall(recordName, contactPhone || '+1 415 555 0199');
+                onQuickCall(recordName, contactPhone || '+213 555 0199');
                 setFeedback(
                   `Logged outgoing ${settings.telephony.defaultMedium || 'Twilio'} call.`
                 );
@@ -1308,7 +1308,7 @@ export function InfoModal({
             id,
             name: row.name || row['organization name'] || `Organization ${idx + 1}`,
             employees: row.employees || '11-50',
-            territory: row.territory || 'North America',
+            territory: 'Algeria',
             industry: row.industry || 'Software',
             website: row.website || '',
             createdAt: nowIso,

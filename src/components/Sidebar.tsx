@@ -21,6 +21,7 @@ interface SidebarProps {
   profile: UserProfile;
   theme: ThemeMode;
   presence: UserPresence;
+  canResetWorkspace: boolean;
   collapsed: boolean;
   unreadNotifications: number;
   isNotificationsOpen: boolean;
@@ -34,6 +35,7 @@ interface SidebarProps {
   onChangeTheme: (theme: ThemeMode) => void;
   onChangePresence: (presence: UserPresence) => void;
   onResetWorkspace: () => void;
+  onSignOut: () => void;
   onOpenDocumentation: () => void;
   onOpenAbout: () => void;
   onOpenCloud: () => void;
@@ -77,6 +79,7 @@ export function Sidebar({
   profile,
   theme,
   presence,
+  canResetWorkspace,
   collapsed,
   unreadNotifications,
   isNotificationsOpen,
@@ -90,6 +93,7 @@ export function Sidebar({
   onChangeTheme,
   onChangePresence,
   onResetWorkspace,
+  onSignOut,
   onOpenDocumentation,
   onOpenAbout,
   onOpenCloud,
@@ -546,16 +550,29 @@ export function Sidebar({
 
             <div className="my-1 h-[1px] bg-[#ededed]" />
 
+            {canResetWorkspace && (
+              <button
+                type="button"
+                onClick={() => {
+                  setUserMenuOpen(false);
+                  onResetWorkspace();
+                }}
+                className="flex w-full items-center gap-2 rounded-[8px] px-2 py-1.5 text-left text-[13px] text-[#525252] hover:bg-[#f3f3f3] hover:text-[#171717]"
+              >
+                <LogOut className="size-3.5" />
+                <span>Reset workspace</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
                 setUserMenuOpen(false);
-                onResetWorkspace();
+                onSignOut();
               }}
               className="flex w-full items-center gap-2 rounded-[8px] px-2 py-1.5 text-left text-[13px] text-[#525252] hover:bg-[#f3f3f3] hover:text-[#171717]"
             >
               <LogOut className="size-3.5" />
-              <span>Reset workspace</span>
+              <span>Sign out</span>
             </button>
           </div>
         )}
