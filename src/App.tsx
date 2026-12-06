@@ -38,7 +38,7 @@ import {
   enrichRecordFields,
   formatTimestamp,
 } from './utils/crmEngine';
-import { createAssistantReply } from './utils/flowAssistant';
+import { runFlowPrompt } from './utils/flowAssistant';
 import { DashboardView } from './views/DashboardView';
 import { EntityListView } from './views/EntityListView';
 import { HomeView } from './views/HomeView';
@@ -56,6 +56,14 @@ function loadInitialState(): CrmState {
         settings: {
           ...DEFAULT_SETTINGS,
           ...(parsed.settings ?? {}),
+          general: {
+            ...DEFAULT_SETTINGS.general,
+            ...(parsed.settings?.general ?? {}),
+          },
+          dashboardConfig: {
+            ...DEFAULT_SETTINGS.dashboardConfig,
+            ...(parsed.settings?.dashboardConfig ?? {}),
+          },
           showHomeWidgets: {
             ...DEFAULT_SETTINGS.showHomeWidgets,
             ...(parsed.settings?.showHomeWidgets ?? {}),
@@ -122,10 +130,12 @@ export function App() {
   const [flowOpen, setFlowOpen] = useState(false);
   const [flowConsent, setFlowConsent] = useState<'pending' | 'accepted' | 'rejected'>('pending');
   const [flowMessages, setFlowMessages] = useState<FlowMessage[]>([]);
+  const [subAgentLogs, setSubAgentLogs] = useState<string[]>([]);
 
   const [recordModal, setRecordModal] = useState<{
     entity: EntityPageId;
     defaultStatus?: string;
+    prefill?: Record<string, string>;
     initialRecord?: AnyCrmRecord | null;
   } | null>(null);
   const [detailModal, setDetailModal] = useState<{
@@ -153,18 +163,35 @@ export function App() {
       const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
       const isDark = mode === 'dark' || (mode === 'system' && prefersDark);
       document.documentElement.classList.toggle('dark', isDark);
+      const chosenAccent = crmState.settings.accentColor || '#171717';
+      document.documentElement.style.setProperty('--crm-accent', chosenAccent);
       document.documentElement.style.setProperty(
-        '--crm-accent',
-        crmState.settings.accentColor || '#171717'
+        '--crm-accent-dark',
+        chosenAccent === '#171717' ? '#3f3f46' : chosenAccent
       );
       const isRtl = crmState.settings.language === 'Arabic';
       document.documentElement.dir = isRtl ? 'rtl' : 'ltr';
+
+      if (crmState.settings.faviconDataUrl) {
+        let iconEl = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+        if (!iconEl) {
+          iconEl = document.createElement('link');
+          iconEl.rel = 'icon';
+          document.head.appendChild(iconEl);
+        }
+        iconEl.href = crmState.settings.faviconDataUrl;
+      }
     };
     applyThemeAndBrand();
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     mq.addEventListener('change', applyThemeAndBrand);
     return () => mq.removeEventListener('change', applyThemeAndBrand);
-  }, [crmState.settings.theme, crmState.settings.accentColor, crmState.settings.language]);
+  }, [
+    crmState.settings.theme,
+    crmState.settings.accentColor,
+    crmState.settings.language,
+    crmState.settings.faviconDataUrl,
+  ]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -192,21 +219,64 @@ export function App() {
   );
 
   const handleSendFlowMessage = useCallback(
-    (text: string) => {
+    (text: string, customEndpoint?: { url: string; model: string; apiKey: string }) => {
       const now = formatTimestamp(crmState.settings.timezone);
+      const result = runFlowPrompt(text, crmState);
+      if (result.mutateState) {
+        setCrmState((prev) => result.mutateState!(prev));
+      }
+      setSubAgentLogs((prev) => [
+        `[${now}] > ${text}`,
+        ...result.subAgentSteps,
+        ...prev,
+      ].slice(0, 40));
+
       const userMsg: FlowMessage = {
         id: `msg-u-${Date.now()}`,
         role: 'user',
         content: text,
         timestamp: now,
       };
+      const assistantId = `msg-a-${Date.now() + 1}`;
       const assistantMsg: FlowMessage = {
-        id: `msg-a-${Date.now() + 1}`,
+        id: assistantId,
         role: 'assistant',
-        content: createAssistantReply(text, crmState),
+        content: result.reply,
         timestamp: now,
       };
       setFlowMessages((prev) => [...prev, userMsg, assistantMsg]);
+
+      if (customEndpoint?.apiKey && customEndpoint.url) {
+        void fetch(`${customEndpoint.url.replace(/\/$/, '')}/chat/completions`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${customEndpoint.apiKey}`,
+          },
+          body: JSON.stringify({
+            model: customEndpoint.model || 'gpt-4.1-mini',
+            messages: [
+              {
+                role: 'system',
+                content: `You are Flow CRM Assistant. Workspace data: ${crmState.leads.length} leads, ${crmState.deals.length} deals, ${crmState.tasks.length} tasks.`,
+              },
+              { role: 'user', content: text },
+            ],
+          }),
+        })
+          .then((r) => r.json())
+          .then((data: { choices?: Array<{ message?: { content?: string } }> }) => {
+            const remoteText = data?.choices?.[0]?.message?.content;
+            if (remoteText) {
+              setFlowMessages((prev) =>
+                prev.map((m) => (m.id === assistantId ? { ...m, content: remoteText } : m))
+              );
+            }
+          })
+          .catch(() => {
+            // Keep local CRM execution reply if remote endpoint fails
+          });
+      }
     },
     [crmState]
   );
@@ -281,55 +351,51 @@ export function App() {
 
   const handleEnrichRecord = useCallback(
     (entity: 'leads' | 'deals' | 'organizations', id: string): string[] => {
-      let updatedFields: string[] = [];
-      setCrmState((prev) => {
-        const stamp = formatTimestamp(prev.settings.timezone);
-        const list =
-          entity === 'leads'
-            ? prev.leads
-            : entity === 'deals'
-              ? prev.deals
-              : prev.organizations;
-        const target = list.find((r) => r.id === id);
-        if (!target) return prev;
-        const res = enrichRecordFields(entity, target, prev.settings);
-        updatedFields = res.fieldsUpdated;
-        if (updatedFields.length === 0) return prev;
+      const stamp = formatTimestamp(crmState.settings.timezone, new Date(), crmState.settings.timeFormat);
+      const list =
+        entity === 'leads'
+          ? crmState.leads
+          : entity === 'deals'
+            ? crmState.deals
+            : crmState.organizations;
+      const target = list.find((r) => r.id === id);
+      if (!target) return [];
+      const res = enrichRecordFields(entity, target, crmState.settings);
+      if (res.fieldsUpdated.length === 0) return [];
 
-        const nextRecord = { ...res.updated, lastModified: stamp };
-        if (detailModal?.record.id === id) {
-          setDetailModal({ entity, record: nextRecord });
-        }
-        return {
-          ...prev,
-          leads:
-            entity === 'leads'
-              ? prev.leads.map((r) => (r.id === id ? (nextRecord as Lead) : r))
-              : prev.leads,
-          deals:
-            entity === 'deals'
-              ? prev.deals.map((r) => (r.id === id ? (nextRecord as Deal) : r))
-              : prev.deals,
-          organizations:
-            entity === 'organizations'
-              ? prev.organizations.map((r) => (r.id === id ? (nextRecord as Organization) : r))
-              : prev.organizations,
-          notifications: [
-            {
-              id: `notif-enr-${Date.now()}`,
-              title: 'Record enriched',
-              description: `Updated ${updatedFields.join(', ')}.`,
-              category: (entity === 'deals' ? 'Deals' : 'Leads') as 'Deals' | 'Leads',
-              read: false,
-              timestamp: stamp,
-            },
-            ...prev.notifications,
-          ].slice(0, 60),
-        };
-      });
-      return updatedFields;
+      const nextRecord = { ...res.updated, lastModified: stamp };
+      setCrmState((prev) => ({
+        ...prev,
+        leads:
+          entity === 'leads'
+            ? prev.leads.map((r) => (r.id === id ? (nextRecord as Lead) : r))
+            : prev.leads,
+        deals:
+          entity === 'deals'
+            ? prev.deals.map((r) => (r.id === id ? (nextRecord as Deal) : r))
+            : prev.deals,
+        organizations:
+          entity === 'organizations'
+            ? prev.organizations.map((r) => (r.id === id ? (nextRecord as Organization) : r))
+            : prev.organizations,
+        notifications: [
+          {
+            id: `notif-enr-${Date.now()}`,
+            title: 'Record enriched',
+            description: `Updated ${res.fieldsUpdated.join(', ')}.`,
+            category: (entity === 'deals' ? 'Deals' : 'Leads') as 'Deals' | 'Leads',
+            read: false,
+            timestamp: stamp,
+          },
+          ...prev.notifications,
+        ].slice(0, 60),
+      }));
+      if (detailModal?.record.id === id) {
+        setDetailModal({ entity, record: nextRecord });
+      }
+      return res.fieldsUpdated;
     },
-    [detailModal]
+    [crmState.deals, crmState.leads, crmState.organizations, crmState.settings, detailModal]
   );
 
   const handleQuickCall = useCallback((targetName: string, phoneNumber: string) => {
@@ -594,8 +660,11 @@ export function App() {
       <Sidebar
         activePage={activePage}
         brandName={crmState.settings.brandName}
+        brandLogoDataUrl={crmState.settings.brandLogoDataUrl}
         appMenu={crmState.settings.appMenu}
         profile={crmState.profile}
+        theme={crmState.settings.theme}
+        presence={crmState.settings.userPresence}
         collapsed={sidebarCollapsed}
         unreadNotifications={unreadCount}
         isNotificationsOpen={notificationsOpen}
@@ -610,6 +679,13 @@ export function App() {
         onToggleNotifications={() => setNotificationsOpen((p) => !p)}
         onToggleFlow={() => setFlowOpen((p) => !p)}
         onOpenSettings={(tab = 'preferences') => setSettingsModalTab(tab)}
+        onChangeTheme={(theme) => handleUpdateSettings((prev) => ({ ...prev, theme }))}
+        onChangePresence={(userPresence) =>
+          handleUpdateSettings((prev) => ({ ...prev, userPresence }))
+        }
+        onResetWorkspace={() =>
+          setCrmState((prev) => createEmptyState(prev.profile, prev.settings))
+        }
         onOpenDocumentation={() => setInfoModal('documentation')}
         onOpenAbout={() => setInfoModal('about')}
         onOpenCloud={() => setInfoModal('cloud')}
@@ -653,12 +729,14 @@ export function App() {
         {activePage === 'home' && (
           <HomeView
             crmState={crmState}
+            flowMessages={flowMessages}
             editMode={homeEditMode}
             onAskFlow={(prompt) => {
               setFlowConsent('accepted');
               setFlowOpen(true);
               handleSendFlowMessage(prompt);
             }}
+            onOpenFlowDrawer={() => setFlowOpen(true)}
             onSelectRecord={(entity, record) => setDetailModal({ entity, record })}
             onToggleWidget={(widget) =>
               handleUpdateSettings((prev) => ({
@@ -720,9 +798,13 @@ export function App() {
         profile={crmState.profile}
         consentStatus={flowConsent}
         messages={flowMessages}
+        subAgentLogs={subAgentLogs}
         onChangeConsent={setFlowConsent}
         onSendMessage={handleSendFlowMessage}
-        onClearMessages={() => setFlowMessages([])}
+        onClearMessages={() => {
+          setFlowMessages([]);
+          setSubAgentLogs([]);
+        }}
         onClose={() => setFlowOpen(false)}
       />
 
@@ -768,6 +850,10 @@ export function App() {
             if (!activeEntity) {
               setActivePage('leads');
             }
+            setTimeout(() => {
+              const input = document.querySelector<HTMLInputElement>('[data-crm-filter-input]');
+              input?.focus();
+            }, 40);
           }}
           onRefreshListAction={() => setDashboardRefreshTick((t) => t + 1)}
           onOpenSettings={() => setSettingsModalTab('preferences')}
@@ -781,6 +867,7 @@ export function App() {
           profile={crmState.profile}
           settings={crmState.settings}
           defaultStatus={recordModal.defaultStatus}
+          prefill={recordModal.prefill}
           initialRecord={recordModal.initialRecord}
           onClose={() => setRecordModal(null)}
           onSave={handleSaveRecord}
@@ -789,10 +876,24 @@ export function App() {
 
       <RecordDetailModal
         detail={detailModal}
-        settings={crmState.settings}
+        crmState={crmState}
         onClose={() => setDetailModal(null)}
         onEdit={(entity, record) =>
           setRecordModal({ entity, initialRecord: record })
+        }
+        onInlineUpdate={(entity, updated) => {
+          handleSaveRecord(entity, updated, true);
+          setDetailModal({ entity, record: updated });
+        }}
+        onCreateDealForRecord={(opts) =>
+          setRecordModal({
+            entity: 'deals',
+            prefill: {
+              title: opts.title,
+              organization: opts.organization,
+              primaryEmail: opts.primaryEmail,
+            },
+          })
         }
         onDelete={(entity, id) => handleDeleteRecords(entity, [id])}
         onConvertLead={handleConvertLead}
@@ -818,6 +919,24 @@ export function App() {
           onSubmitWebForm={handleSubmitWebForm}
           onRunWorkflowTest={handleRunWorkflowTest}
           onSyncErpNext={handleSyncErpNext}
+          onTestCall={(provider) =>
+            handleSaveRecord(
+              'call-logs',
+              {
+                id: `call-logs-test-${Date.now()}`,
+                subject: `Test call (${provider})`,
+                telephonyMedium: provider,
+                type: 'Outgoing',
+                status: 'Completed',
+                duration: '01m 00s',
+                fromNumber: '+1 415 555 0100',
+                toNumber: '+1 415 555 0199',
+                note: `Verified ${provider} connection`,
+                lastModified: formatTimestamp(crmState.settings.timezone),
+              },
+              false
+            )
+          }
         />
       )}
 

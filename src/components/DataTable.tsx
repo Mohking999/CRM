@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Trash2 } from 'lucide-react';
+import { Check, Download, Trash2 } from 'lucide-react';
 
 export interface TableColumn<T> {
   key: string;
@@ -14,18 +14,24 @@ interface DataTableProps<T extends { id: string }> {
   rows: T[];
   columns: TableColumn<T>[];
   pageSize: 20 | 50 | 100;
+  statusOptions?: string[];
   onChangePageSize: (size: 20 | 50 | 100) => void;
   onRowClick: (row: T) => void;
   onDeleteSelected?: (ids: string[]) => void;
+  onBulkStatusChange?: (ids: string[], status: string) => void;
+  onExportSelected?: (ids: string[]) => void;
 }
 
 export function DataTable<T extends { id: string }>({
   rows,
   columns,
   pageSize,
+  statusOptions = [],
   onChangePageSize,
   onRowClick,
   onDeleteSelected,
+  onBulkStatusChange,
+  onExportSelected,
 }: DataTableProps<T>) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [pageIndex, setPageIndex] = useState(0);
@@ -58,7 +64,6 @@ export function DataTable<T extends { id: string }>({
   return (
     <div className="flex min-h-0 flex-1 flex-col justify-between">
       <div className="flex-1 overflow-auto px-[20px]">
-        {/* Header bar matching Contacts - List (steps/62) */}
         <div className="mb-[4px] flex min-w-[760px] items-center gap-[16px] rounded-[8px] bg-[#f3f3f3] p-[8px]">
           <button
             type="button"
@@ -129,9 +134,9 @@ export function DataTable<T extends { id: string }>({
         </div>
       </div>
 
-      {/* Bottom bar matching Contacts - List (steps/62) */}
-      <div className="flex shrink-0 items-center justify-between border-t border-[#ededed] px-[20px] py-[8px]">
-        <div className="flex items-center gap-3">
+      {/* Bottom bar */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[#ededed] px-[20px] py-[8px]">
+        <div className="flex flex-wrap items-center gap-2.5">
           <div className="flex h-[28px] items-center rounded-[8px] bg-[#f3f3f3] p-[1px]">
             {([20, 50, 100] as const).map((size) => (
               <button
@@ -152,18 +157,51 @@ export function DataTable<T extends { id: string }>({
             ))}
           </div>
 
-          {selectedIds.length > 0 && onDeleteSelected && (
-            <button
-              type="button"
-              onClick={() => {
-                onDeleteSelected(selectedIds);
-                setSelectedIds([]);
-              }}
-              className="flex h-[28px] items-center gap-1.5 rounded-[8px] border border-[#e2e2e2] bg-white px-2.5 text-[12px] font-medium text-[#171717] hover:bg-[#f8f8f8]"
-            >
-              <Trash2 className="size-3.5" />
-              <span>Delete ({selectedIds.length})</span>
-            </button>
+          {selectedIds.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              {statusOptions.length > 0 && onBulkStatusChange && (
+                <select
+                  defaultValue=""
+                  onChange={(e) => {
+                    if (!e.target.value) return;
+                    onBulkStatusChange(selectedIds, e.target.value);
+                    setSelectedIds([]);
+                    e.target.value = '';
+                  }}
+                  className="h-[28px] rounded-[8px] border border-[#e2e2e2] bg-white px-2 text-[12px] font-medium text-[#171717]"
+                >
+                  <option value="">Set status ({selectedIds.length})...</option>
+                  {statusOptions.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {onExportSelected && (
+                <button
+                  type="button"
+                  onClick={() => onExportSelected(selectedIds)}
+                  className="flex h-[28px] items-center gap-1 rounded-[8px] border border-[#e2e2e2] bg-white px-2.5 text-[12px] font-medium text-[#171717] hover:bg-[#f8f8f8]"
+                >
+                  <Download className="size-3.5" />
+                  <span>Export ({selectedIds.length})</span>
+                </button>
+              )}
+              {onDeleteSelected && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onDeleteSelected(selectedIds);
+                    setSelectedIds([]);
+                  }}
+                  className="flex h-[28px] items-center gap-1.5 rounded-[8px] border border-[#e2e2e2] bg-white px-2.5 text-[12px] font-medium text-[#171717] hover:bg-[#f8f8f8]"
+                >
+                  <Trash2 className="size-3.5" />
+                  <span>Delete ({selectedIds.length})</span>
+                </button>
+              )}
+            </div>
           )}
         </div>
 

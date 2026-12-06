@@ -671,12 +671,18 @@ export function EntityListView({
 
   const emptyState = EMPTY_STATES[entity];
 
-  const handleExportCsv = () => {
-    if (filteredRows.length === 0) return;
-    const keys = Object.keys(filteredRows[0]);
+  const handleExportCsv = (onlyIds?: string[]) => {
+    const idFilter = onlyIds ? new Set(onlyIds) : null;
+    const rowsToExport = idFilter
+      ? filteredRows.filter((r) => idFilter.has(r.id))
+      : filteredRows;
+    const keys =
+      rowsToExport.length > 0
+        ? Object.keys(rowsToExport[0])
+        : baseColumns.map((c) => c.key);
     const csv = [
       keys.join(','),
-      ...filteredRows.map((r) =>
+      ...rowsToExport.map((r) =>
         keys
           .map((k) => `"${String((r as unknown as Record<string, unknown>)[k] ?? '').replace(/"/g, '""')}"`)
           .join(',')
@@ -686,10 +692,23 @@ export function EntityListView({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${entity}.csv`;
+    a.download = `${entity}${rowsToExport.length === 0 ? '-template' : ''}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
+
+  const statusOptions =
+    entity === 'leads'
+      ? ['New', 'Contacted', 'Qualified', 'Nurture', 'Junk']
+      : entity === 'deals'
+        ? ['Qualification', 'Proposal', 'Negotiation', 'Won', 'Lost']
+        : entity === 'contacts'
+          ? ['Active', 'Lead', 'Inactive']
+          : entity === 'tasks'
+            ? ['Todo', 'In Progress', 'Done']
+            : entity === 'call-logs'
+              ? ['Completed', 'Missed', 'No Answer', 'In Progress']
+              : [];
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -816,9 +835,14 @@ export function EntityListView({
           rows={filteredRows}
           columns={baseColumns}
           pageSize={pageSize}
+          statusOptions={statusOptions}
           onChangePageSize={setPageSize}
           onRowClick={(row) => onSelectRecord(entity, row)}
           onDeleteSelected={(ids) => onDeleteRecords(entity, ids)}
+          onBulkStatusChange={(ids, nextStatus) => {
+            ids.forEach((id) => onMoveRecordStage(entity, id, nextStatus));
+          }}
+          onExportSelected={(ids) => handleExportCsv(ids)}
         />
       )}
     </div>

@@ -172,6 +172,7 @@ export function FilterToolbar({
           return (
             <input
               key={field.key}
+              data-crm-filter-input="true"
               type="text"
               value={val}
               onChange={(e) => onChangeValue(field.key, e.target.value)}

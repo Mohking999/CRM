@@ -41,6 +41,7 @@ interface CreateRecordModalProps {
   profile: UserProfile;
   settings: CrmSettings;
   defaultStatus?: string;
+  prefill?: Record<string, string>;
   initialRecord?: AnyCrmRecord | null;
   onClose: () => void;
   onSave: (entity: EntityPageId, record: AnyCrmRecord, isEdit: boolean) => void;
@@ -109,13 +110,15 @@ export function CreateRecordModal({
   profile,
   settings,
   defaultStatus,
+  prefill,
   initialRecord = null,
   onClose,
   onSave,
 }: CreateRecordModalProps) {
-  const [form, setForm] = useState<Record<string, string>>(() =>
-    buildDefaultForm(entity, profile, settings, defaultStatus, initialRecord)
-  );
+  const [form, setForm] = useState<Record<string, string>>(() => ({
+    ...buildDefaultForm(entity, profile, settings, defaultStatus, initialRecord),
+    ...(prefill ?? {}),
+  }));
 
   if (!entity) return null;
 
@@ -164,10 +167,14 @@ export function CreateRecordModal({
     } else if (entity === 'contacts') {
       const rec: Contact = {
         id,
+        salutation: form.salutation?.trim() || '',
         name: form.name?.trim() || 'New Contact',
         email: form.email?.trim() || '',
         phone: form.phone?.trim() || '',
+        gender: form.gender?.trim() || '',
         organization: form.organization?.trim() || '',
+        designation: form.designation?.trim() || '',
+        address: form.address?.trim() || '',
         status: (form.status as Contact['status']) || 'Active',
         createdAt,
         lastModified,
@@ -367,13 +374,21 @@ export function CreateRecordModal({
 
           {entity === 'contacts' && (
             <>
-              <FieldInput
-                label="Name"
-                required
-                value={form.name ?? ''}
-                onChange={(v) => setField('name', v)}
-                placeholder="Full name"
-              />
+              <div className="grid grid-cols-[110px_1fr] gap-3">
+                <FieldSelect
+                  label="Salutation"
+                  value={form.salutation ?? ''}
+                  options={['', 'Mr', 'Ms', 'Mrs', 'Dr']}
+                  onChange={(v) => setField('salutation', v)}
+                />
+                <FieldInput
+                  label="Name"
+                  required
+                  value={form.name ?? ''}
+                  onChange={(v) => setField('name', v)}
+                  placeholder="Full name"
+                />
+              </div>
               <div className="grid grid-cols-2 gap-3">
                 <FieldInput
                   label="Email Address"
@@ -383,7 +398,7 @@ export function CreateRecordModal({
                   placeholder="email@domain.com"
                 />
                 <FieldInput
-                  label="Phone"
+                  label="Mobile Number"
                   value={form.phone ?? ''}
                   onChange={(v) => setField('phone', v)}
                   placeholder="+1 415 555 0100"
@@ -396,11 +411,25 @@ export function CreateRecordModal({
                   onChange={(v) => setField('organization', v)}
                   placeholder="Company name"
                 />
+                <FieldInput
+                  label="Designation"
+                  value={form.designation ?? ''}
+                  onChange={(v) => setField('designation', v)}
+                  placeholder="Job title"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
                 <FieldSelect
                   label="Status"
                   value={form.status ?? 'Active'}
                   options={['Active', 'Lead', 'Inactive']}
                   onChange={(v) => setField('status', v)}
+                />
+                <FieldInput
+                  label="Address"
+                  value={form.address ?? ''}
+                  onChange={(v) => setField('address', v)}
+                  placeholder="City, Country"
                 />
               </div>
             </>
@@ -655,9 +684,11 @@ function FieldSelect({
 
 interface RecordDetailModalProps {
   detail: { entity: EntityPageId; record: AnyCrmRecord } | null;
-  settings: CrmSettings;
+  crmState: CrmState;
   onClose: () => void;
   onEdit: (entity: EntityPageId, record: AnyCrmRecord) => void;
+  onInlineUpdate?: (entity: EntityPageId, record: AnyCrmRecord) => void;
+  onCreateDealForRecord?: (opts: { organization: string; primaryEmail: string; title: string }) => void;
   onDelete: (entity: EntityPageId, id: string) => void;
   onConvertLead: (lead: Lead) => void;
   onEnrichRecord: (entity: 'leads' | 'deals' | 'organizations', id: string) => string[];
@@ -668,9 +699,11 @@ interface RecordDetailModalProps {
 
 export function RecordDetailModal({
   detail,
-  settings,
+  crmState,
   onClose,
   onEdit,
+  onInlineUpdate,
+  onCreateDealForRecord,
   onDelete,
   onConvertLead,
   onEnrichRecord,
@@ -682,8 +715,10 @@ export function RecordDetailModal({
   const [emailSubject, setEmailSubject] = useState('');
   const [emailBody, setEmailBody] = useState('');
   const [feedback, setFeedback] = useState('');
+  const [rightTab, setRightTab] = useState<'deals' | 'notes'>('deals');
 
   if (!detail) return null;
+  const { settings } = crmState;
   const rec = detail.record as unknown as Record<string, unknown>;
   const entries = Object.entries(detail.record).filter(
     ([k]) => k !== 'id' && k !== 'createdAt'
@@ -696,6 +731,19 @@ export function RecordDetailModal({
   const contactEmail = String(rec.email || rec.primaryEmail || '');
   const contactPhone = String(rec.phone || rec.toNumber || '');
   const recordName = String(rec.fullName || rec.title || rec.name || rec.subject || 'Record');
+  const recordOrg = String(rec.organization || (detail.entity === 'organizations' ? recordName : ''));
+
+  const relatedDeals = crmState.deals.filter(
+    (d) =>
+      (contactEmail && d.primaryEmail.toLowerCase() === contactEmail.toLowerCase()) ||
+      (recordOrg && d.organization.toLowerCase() === recordOrg.toLowerCase()) ||
+      d.title.toLowerCase().includes(recordName.toLowerCase())
+  );
+  const relatedNotes = crmState.notes.filter(
+    (n) =>
+      n.relatedTo.toLowerCase().includes(recordName.toLowerCase()) ||
+      (recordOrg && n.relatedTo.toLowerCase().includes(recordOrg.toLowerCase()))
+  );
 
   const openComposer = () => {
     const firstTemplate = settings.emailTemplates.find((t) => t.enabled) ?? settings.emailTemplates[0];
@@ -705,10 +753,24 @@ export function RecordDetailModal({
     setEmailBody(
       (firstTemplate?.body || `Hi ${recordName},\n\nFollowing up regarding our discussion.`)
         .replace(/\{\{name\}\}/gi, recordName)
-        .replace(/\{\{organization\}\}/gi, String(rec.organization || ''))
+        .replace(/\{\{organization\}\}/gi, recordOrg)
     );
     setEmailComposerOpen((p) => !p);
   };
+
+  const inlineEditableKeys = new Set([
+    'fullName',
+    'title',
+    'name',
+    'email',
+    'primaryEmail',
+    'phone',
+    'organization',
+    'website',
+    'designation',
+    'address',
+    'industry',
+  ]);
 
   return (
     <div
@@ -717,18 +779,41 @@ export function RecordDetailModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="shadow-command-dialog w-full max-w-[500px] overflow-hidden rounded-[12px] bg-white">
-        <div className="flex items-center justify-between border-b border-[#ededed] px-5 py-3.5">
-          <h3 className="text-[15px] font-semibold text-[#0f0f0f]">
-            {ENTITY_SINGULAR[detail.entity]} Record
-          </h3>
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex size-7 items-center justify-center rounded-[8px] text-[#525252] hover:bg-[#f3f3f3]"
-          >
-            <X className="size-4" />
-          </button>
+      <div className="shadow-command-dialog flex max-h-[90vh] w-full max-w-[820px] flex-col overflow-hidden rounded-[12px] bg-white">
+        {/* Top Breadcrumb Header matching Frappe Record Detail */}
+        <div className="flex items-center justify-between border-b border-[#ededed] px-5 py-3">
+          <div className="flex items-center gap-1.5 text-[13px]">
+            <span className="text-[#7c7c7c]">{ENTITY_SINGULAR[detail.entity]}s</span>
+            <span className="text-[#999999]">/</span>
+            <span className="text-[#7c7c7c]">List</span>
+            <span className="text-[#999999]">/</span>
+            <span className="font-semibold text-[#0f0f0f]">{recordName}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            {onCreateDealForRecord && detail.entity !== 'deals' && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onCreateDealForRecord({
+                    title: `${recordOrg || recordName} Deal`,
+                    organization: recordOrg,
+                    primaryEmail: contactEmail,
+                  });
+                }}
+                className="flex h-[28px] items-center gap-1 rounded-[8px] border border-[#e2e2e2] bg-white px-2.5 text-[12px] font-medium text-[#171717] hover:bg-[#f3f3f3]"
+              >
+                <span>+ New Deal</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex size-7 items-center justify-center rounded-[8px] text-[#525252] hover:bg-[#f3f3f3]"
+            >
+              <X className="size-4" />
+            </button>
+          </div>
         </div>
 
         {/* Contextual Action Bar */}
@@ -846,7 +931,7 @@ export function RecordDetailModal({
                     setEmailBody(
                       (tpl.body || tpl.detail)
                         .replace(/\{\{name\}\}/gi, recordName)
-                        .replace(/\{\{organization\}\}/gi, String(rec.organization || ''))
+                        .replace(/\{\{organization\}\}/gi, recordOrg)
                     );
                   }
                 }}
@@ -893,62 +978,187 @@ export function RecordDetailModal({
           </form>
         )}
 
-        <div className="max-h-[55vh] overflow-y-auto p-5">
-          <div className="flex flex-col gap-2.5">
-            {entries.map(([key, value]) => {
-              const display =
-                key === 'amount' && typeof value === 'number'
-                  ? formatMoney(value, settings.currency)
-                  : String(value || '—');
-              return (
-                <div
-                  key={key}
-                  className="flex items-start justify-between gap-4 border-b border-[#f3f3f3] pb-2 text-[13px]"
-                >
-                  <span className="capitalize text-[#7c7c7c]">
-                    {key.replace(/([A-Z])/g, ' $1')}
-                  </span>
-                  <span className="max-w-[260px] break-words text-right font-medium text-[#171717]">
-                    {display}
-                  </span>
+        {/* Split-Pane Body: Details on left, Related Deals/Notes tabs on right */}
+        <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto md:grid-cols-[1.15fr_0.85fr]">
+          <div className="border-b border-[#ededed] p-5 md:border-b-0 md:border-r">
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="flex size-[36px] items-center justify-center rounded-full bg-[#f3f3f3] text-[15px] font-semibold uppercase text-[#7c7c7c]">
+                  {recordName.charAt(0)}
+                </span>
+                <div>
+                  <h4 className="text-[15px] font-semibold text-[#0f0f0f]">{recordName}</h4>
+                  {recordOrg && <p className="text-[12px] text-[#7c7c7c]">{recordOrg}</p>}
                 </div>
-              );
-            })}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  onDelete(detail.entity, detail.record.id);
+                  onClose();
+                }}
+                className="flex h-[28px] items-center gap-1 rounded-[8px] border border-[#f8d7da] bg-[#fff5f5] px-2.5 text-[12px] font-medium text-[#b42318] hover:bg-[#fee4e2]"
+              >
+                <Trash2 className="size-3.5" />
+                <span>Delete</span>
+              </button>
+            </div>
+
+            <p className="mb-2.5 text-[12px] font-semibold uppercase tracking-wide text-[#7c7c7c]">
+              Details
+            </p>
+            <div className="flex flex-col gap-2">
+              {entries.map(([key, value]) => {
+                const display =
+                  key === 'amount' && typeof value === 'number'
+                    ? formatMoney(
+                        value,
+                        settings.currency,
+                        settings.currencyPrecision,
+                        settings.numberFormat
+                      )
+                    : String(value || '');
+                const canInlineEdit = inlineEditableKeys.has(key) && Boolean(onInlineUpdate);
+                return (
+                  <div
+                    key={key}
+                    className="grid grid-cols-[120px_1fr] items-center gap-3 border-b border-[#f3f3f3] pb-1.5 text-[13px]"
+                  >
+                    <span className="capitalize text-[#7c7c7c]">
+                      {key.replace(/([A-Z])/g, ' $1')}
+                    </span>
+                    {canInlineEdit ? (
+                      <input
+                        key={`${key}-${display}`}
+                        type="text"
+                        defaultValue={display}
+                        onBlur={(e) => {
+                          const nextVal = e.target.value.trim();
+                          if (nextVal !== display) {
+                            const updated = {
+                              ...detail.record,
+                              [key]: nextVal,
+                            } as AnyCrmRecord;
+                            onInlineUpdate?.(detail.entity, updated);
+                            setFeedback(`Saved ${key}.`);
+                          }
+                        }}
+                        placeholder={`Add ${key}...`}
+                        className="h-[26px] rounded-[6px] bg-transparent px-1.5 text-[13px] font-medium text-[#171717] placeholder:text-[#999999] hover:bg-[#fafafa] focus:bg-[#f3f3f3] focus:outline-none"
+                      />
+                    ) : (
+                      <span className="truncate font-medium text-[#171717]">
+                        {display || '—'}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Right Pane: Related Deals / Notes */}
+          <div className="flex flex-col bg-[#fafafa]">
+            <div className="flex gap-4 border-b border-[#ededed] bg-white px-4 pt-3 text-[13px]">
+              <button
+                type="button"
+                onClick={() => setRightTab('deals')}
+                className={`border-b-2 pb-2 font-medium ${
+                  rightTab === 'deals'
+                    ? 'border-[#171717] text-[#171717]'
+                    : 'border-transparent text-[#7c7c7c]'
+                }`}
+              >
+                Deals ({relatedDeals.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setRightTab('notes')}
+                className={`border-b-2 pb-2 font-medium ${
+                  rightTab === 'notes'
+                    ? 'border-[#171717] text-[#171717]'
+                    : 'border-transparent text-[#7c7c7c]'
+                }`}
+              >
+                Notes ({relatedNotes.length})
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4">
+              {rightTab === 'deals' ? (
+                relatedDeals.length === 0 ? (
+                  <div className="flex h-full min-h-[160px] flex-col items-center justify-center text-center">
+                    <p className="text-[13px] font-medium text-[#171717]">No Deals Found</p>
+                    <p className="mt-1 max-w-[200px] text-[12px] text-[#7c7c7c]">
+                      Use + New Deal to create a deal linked to {recordName}.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-2">
+                    {relatedDeals.map((d) => (
+                      <div
+                        key={d.id}
+                        className="rounded-[8px] border border-[#ededed] bg-white p-2.5 text-[12px]"
+                      >
+                        <p className="font-medium text-[#171717]">{d.title}</p>
+                        <p className="mt-0.5 text-[#7c7c7c]">
+                          {d.status} ·{' '}
+                          {formatMoney(
+                            d.amount,
+                            settings.currency,
+                            settings.currencyPrecision,
+                            settings.numberFormat
+                          )}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )
+              ) : relatedNotes.length === 0 ? (
+                <div className="flex h-full min-h-[160px] flex-col items-center justify-center text-center">
+                  <p className="text-[13px] font-medium text-[#171717]">No Notes Found</p>
+                  <p className="mt-1 max-w-[200px] text-[12px] text-[#7c7c7c]">
+                    Emails and notes related to {recordName} appear here.
+                  </p>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  {relatedNotes.map((n) => (
+                    <div
+                      key={n.id}
+                      className="rounded-[8px] border border-[#ededed] bg-white p-2.5 text-[12px]"
+                    >
+                      <p className="font-medium text-[#171717]">{n.title}</p>
+                      <p className="mt-0.5 line-clamp-3 whitespace-pre-wrap text-[#525252]">
+                        {n.content}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
-        <div className="flex items-center justify-between border-t border-[#ededed] px-5 py-3">
+        <div className="flex items-center justify-end gap-2 border-t border-[#ededed] px-5 py-3">
           <button
             type="button"
             onClick={() => {
-              onDelete(detail.entity, detail.record.id);
               onClose();
+              onEdit(detail.entity, detail.record);
             }}
-            className="flex h-[30px] items-center gap-1.5 rounded-[8px] border border-[#e2e2e2] px-3 text-[12px] font-medium text-[#171717] hover:bg-[#f8f8f8]"
+            className="flex h-[30px] items-center gap-1.5 rounded-[8px] bg-[#f3f3f3] px-3 text-[13px] font-medium text-[#171717] hover:bg-[#e8e8e8]"
           >
-            <Trash2 className="size-3.5" />
-            <span>Delete</span>
+            <Pencil className="size-3.5" />
+            <span>Edit Form</span>
           </button>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onEdit(detail.entity, detail.record);
-              }}
-              className="flex h-[30px] items-center gap-1.5 rounded-[8px] bg-[#f3f3f3] px-3 text-[13px] font-medium text-[#171717] hover:bg-[#e8e8e8]"
-            >
-              <Pencil className="size-3.5" />
-              <span>Edit</span>
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="btn-accent h-[30px] rounded-[8px] px-3.5 text-[13px] font-medium text-white"
-            >
-              Done
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="btn-accent h-[30px] rounded-[8px] px-3.5 text-[13px] font-medium text-white"
+          >
+            Done
+          </button>
         </div>
       </div>
     </div>

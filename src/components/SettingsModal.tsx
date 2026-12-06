@@ -8,6 +8,8 @@ import {
   EyeOff,
   GripVertical,
   Link2,
+  Pencil,
+  PhoneCall,
   Play,
   Plus,
   RefreshCw,
@@ -46,6 +48,7 @@ interface SettingsModalProps {
   ) => void;
   onRunWorkflowTest: (workflow: SimpleSettingEntry) => void;
   onSyncErpNext: () => void;
+  onTestCall: (provider: 'Twilio' | 'Exotel' | 'Manual') => void;
 }
 
 interface NavGroup {
@@ -144,6 +147,7 @@ export function SettingsModal({
   onSubmitWebForm,
   onRunWorkflowTest,
   onSyncErpNext,
+  onTestCall,
 }: SettingsModalProps) {
   const [activeTab, setActiveTab] = useState<SettingsTabId>(initialTab);
   const { profile, settings } = crmState;
@@ -162,17 +166,20 @@ export function SettingsModal({
 
   // App Menu
   const [addingMenuKind, setAddingMenuKind] = useState<null | 'link' | 'submenu'>(null);
+  const [addingChildParentId, setAddingChildParentId] = useState<string | null>(null);
   const [newMenuLabel, setNewMenuLabel] = useState('');
   const [newMenuUrl, setNewMenuUrl] = useState('');
   const [dragIdx, setDragIdx] = useState<number | null>(null);
 
-  // Team / Invite User drafts
+  // Team / Invite User & Dashboard drafts
   const [inviteName, setInviteName] = useState('');
   const [inviteEmail, setInviteEmail] = useState('');
-  const [inviteRole, setInviteRole] = useState<TeamUser['role']>('Sales Rep');
+  const [inviteRole, setInviteRole] = useState<TeamUser['role']>('Sales User');
+  const [newDashName, setNewDashName] = useState('');
 
-  // Generic collection creation state + structured fields
+  // Generic collection creation / editing state + structured fields
   const [creatingListKey, setCreatingListKey] = useState<CollectionKey | null>(null);
+  const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
   const [entryName, setEntryName] = useState('');
   const [entryDetail, setEntryDetail] = useState('');
   const [entrySubject, setEntrySubject] = useState('');
@@ -223,18 +230,22 @@ export function SettingsModal({
     }
   };
 
-  const addSimpleEntry = (listKey: CollectionKey) => {
+  const saveSimpleEntry = (listKey: CollectionKey) => {
     if (!entryName.trim()) return;
     let detail = entryDetail.trim() || 'Active configuration';
+    const existing = editingEntryId
+      ? settings[listKey].find((x) => x.id === editingEntryId)
+      : undefined;
     const base: SimpleSettingEntry = {
-      id: `${listKey}-${Date.now()}`,
+      ...(existing ?? {}),
+      id: editingEntryId ?? `${listKey}-${Date.now()}`,
       name: entryName.trim(),
       detail,
-      enabled: true,
+      enabled: existing?.enabled ?? true,
     };
 
     if (listKey === 'emailAccounts') {
-      base.isDefault = settings.emailAccounts.length === 0;
+      base.isDefault = existing?.isDefault ?? settings.emailAccounts.length === 0;
     } else if (listKey === 'emailTemplates') {
       base.subject = entrySubject.trim() || entryDetail.trim() || `Hello {{name}}`;
       base.body =
@@ -257,19 +268,36 @@ export function SettingsModal({
       base.targetEntity = entryTargetEntity;
       base.detail = `Captures into ${entryTargetEntity === 'deals' ? 'Deals' : 'Leads'}`;
     } else if (listKey === 'leadSources') {
-      base.syncedCount = 0;
+      base.syncedCount = existing?.syncedCount ?? 0;
     }
 
     onUpdateSettings((prev) => ({
       ...prev,
-      [listKey]: [base, ...prev[listKey]],
+      [listKey]: editingEntryId
+        ? prev[listKey].map((item) => (item.id === editingEntryId ? base : item))
+        : [base, ...prev[listKey]],
     }));
     setEntryName('');
     setEntryDetail('');
     setEntrySubject('');
     setEntryBody('');
+    setEditingEntryId(null);
     setCreatingListKey(null);
-    flashBanner(`Saved "${base.name}".`);
+    flashBanner(editingEntryId ? `Updated "${base.name}".` : `Saved "${base.name}".`);
+  };
+
+  const startEditEntry = (listKey: CollectionKey, item: SimpleSettingEntry) => {
+    setCreatingListKey(listKey);
+    setEditingEntryId(item.id);
+    setEntryName(item.name);
+    setEntryDetail(item.detail);
+    setEntrySubject(item.subject ?? '');
+    setEntryBody(item.body ?? '');
+    if (item.trigger) setEntryTrigger(item.trigger);
+    if (item.action) setEntryAction(item.action);
+    if (item.assignTo) setEntryAssignTo(item.assignTo);
+    if (item.targetEntity) setEntryTargetEntity(item.targetEntity);
+    if (item.responseMinutes) setEntryMinutes(String(item.responseMinutes));
   };
 
   const toggleSimpleEntry = (listKey: CollectionKey, id: string) => {
@@ -334,7 +362,8 @@ export function SettingsModal({
             <button
               type="button"
               onClick={() => {
-                setCreatingListKey(isCreating ? null : opts.listKey);
+                setCreatingListKey(isCreating && !editingEntryId ? null : opts.listKey);
+                setEditingEntryId(null);
                 setEntryName('');
                 setEntryDetail('');
                 setEntrySubject('');
@@ -353,7 +382,7 @@ export function SettingsModal({
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                addSimpleEntry(opts.listKey);
+                saveSimpleEntry(opts.listKey);
               }}
               className="mb-4 flex flex-col gap-3 rounded-[10px] border border-[#e2e2e2] bg-[#fafafa] p-4"
             >
@@ -632,6 +661,15 @@ export function SettingsModal({
                     />
                     <button
                       type="button"
+                      title="Edit"
+                      onClick={() => startEditEntry(opts.listKey, item)}
+                      className="rounded-[6px] p-1 text-[#7c7c7c] hover:bg-[#f3f3f3] hover:text-[#171717]"
+                    >
+                      <Pencil className="size-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      title="Delete"
                       onClick={() => deleteSimpleEntry(opts.listKey, item.id)}
                       className="rounded-[6px] p-1 text-[#7c7c7c] hover:bg-[#f3f3f3] hover:text-[#171717]"
                     >
@@ -1217,6 +1255,22 @@ export function SettingsModal({
                                 <Eye className="size-4" />
                               )}
                             </button>
+                            {item.kind === 'submenu' && (
+                              <button
+                                type="button"
+                                title="Add link inside submenu"
+                                onClick={() => {
+                                  setAddingChildParentId(item.id);
+                                  setAddingMenuKind('link');
+                                  setNewMenuLabel('');
+                                  setNewMenuUrl('');
+                                }}
+                                className="flex h-[24px] items-center gap-1 rounded-[6px] bg-[#f3f3f3] px-2 text-[11px] font-medium text-[#171717] hover:bg-[#e5e5e5]"
+                              >
+                                <Plus className="size-3" />
+                                <span>Child</span>
+                              </button>
+                            )}
                             {!item.builtIn && (
                               <button
                                 type="button"
@@ -1250,10 +1304,19 @@ export function SettingsModal({
                                   <span className="h-full w-[1px] bg-[#e2e2e2]" />
                                 </span>
                                 <span className="flex w-[28px] items-center">
-                                  {childIcon && <img alt="" src={childIcon} className="size-[16px]" />}
+                                  {childIcon ? (
+                                    <img alt="" src={childIcon} className="size-[16px]" />
+                                  ) : (
+                                    <Link2 className="size-[14px] text-[#525252]" />
+                                  )}
                                 </span>
                                 <span className="flex-1 truncate text-[14px] text-[#0f0f0f]">
                                   {child.label}
+                                  {child.url && (
+                                    <span className="ml-1.5 text-[11px] text-[#7c7c7c]">
+                                      ({child.url})
+                                    </span>
+                                  )}
                                 </span>
                                 <span className="w-[62px] text-[12px] text-[#525252]">
                                   {child.builtIn ? 'Built-in' : 'Custom'}
@@ -1283,6 +1346,30 @@ export function SettingsModal({
                                     <Eye className="size-4" />
                                   )}
                                 </button>
+                                {!child.builtIn && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      onUpdateSettings((prev) => ({
+                                        ...prev,
+                                        appMenu: prev.appMenu.map((m) =>
+                                          m.id === item.id && m.children
+                                            ? {
+                                                ...m,
+                                                children: m.children.filter(
+                                                  (c) => c.id !== child.id
+                                                ),
+                                              }
+                                            : m
+                                        ),
+                                      }))
+                                    }
+                                    title="Remove child link"
+                                    className="flex size-[28px] items-center justify-center rounded-[8px] text-[#7c7c7c] hover:bg-[#f3f3f3] hover:text-[#171717]"
+                                  >
+                                    <Trash2 className="size-3.5" />
+                                  </button>
+                                )}
                               </div>
                             );
                           })}
@@ -1296,24 +1383,30 @@ export function SettingsModal({
                       onSubmit={(e) => {
                         e.preventDefault();
                         if (!newMenuLabel.trim()) return;
+                        const newItem: AppMenuItem = {
+                          id: `menu-${Date.now()}`,
+                          label: newMenuLabel.trim(),
+                          kind: addingMenuKind,
+                          builtIn: false,
+                          hidden: false,
+                          url: addingMenuKind === 'link' ? newMenuUrl.trim() || '#leads' : undefined,
+                          iconKey: 'link',
+                          children: addingMenuKind === 'submenu' ? [] : undefined,
+                        };
                         onUpdateSettings((prev) => ({
                           ...prev,
-                          appMenu: [
-                            ...prev.appMenu,
-                            {
-                              id: `menu-${Date.now()}`,
-                              label: newMenuLabel.trim(),
-                              kind: addingMenuKind,
-                              builtIn: false,
-                              hidden: false,
-                              url: addingMenuKind === 'link' ? newMenuUrl.trim() || '#leads' : undefined,
-                              iconKey: 'link',
-                            },
-                          ],
+                          appMenu: addingChildParentId
+                            ? prev.appMenu.map((m) =>
+                                m.id === addingChildParentId
+                                  ? { ...m, children: [...(m.children ?? []), newItem] }
+                                  : m
+                              )
+                            : [...prev.appMenu, newItem],
                         }));
                         setNewMenuLabel('');
                         setNewMenuUrl('');
                         setAddingMenuKind(null);
+                        setAddingChildParentId(null);
                       }}
                       className="flex flex-wrap items-center gap-2"
                     >
@@ -1495,33 +1588,46 @@ export function SettingsModal({
                           </div>
                           <div className="flex items-center gap-2">
                             {configured && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  onUpdateSettings((prev) => ({
-                                    ...prev,
-                                    telephony: {
-                                      ...prev.telephony,
-                                      twilioConfigured:
-                                        provider === 'Twilio'
-                                          ? false
-                                          : prev.telephony.twilioConfigured,
-                                      twilioSid:
-                                        provider === 'Twilio' ? '' : prev.telephony.twilioSid,
-                                      exotelConfigured:
-                                        provider === 'Exotel'
-                                          ? false
-                                          : prev.telephony.exotelConfigured,
-                                      exotelKey:
-                                        provider === 'Exotel' ? '' : prev.telephony.exotelKey,
-                                    },
-                                  }));
-                                  flashBanner(`${provider} disconnected.`);
-                                }}
-                                className="h-[28px] rounded-[8px] px-2.5 text-[12px] text-[#7c7c7c] hover:bg-[#f3f3f3] hover:text-[#171717]"
-                              >
-                                Disconnect
-                              </button>
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onTestCall(provider);
+                                    flashBanner(`Logged test ${provider} call.`);
+                                  }}
+                                  className="flex h-[28px] items-center gap-1 rounded-[8px] border border-[#e2e2e2] px-2.5 text-[12px] text-[#171717] hover:bg-[#f3f3f3]"
+                                >
+                                  <PhoneCall className="size-3" />
+                                  <span>Test Call</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onUpdateSettings((prev) => ({
+                                      ...prev,
+                                      telephony: {
+                                        ...prev.telephony,
+                                        twilioConfigured:
+                                          provider === 'Twilio'
+                                            ? false
+                                            : prev.telephony.twilioConfigured,
+                                        twilioSid:
+                                          provider === 'Twilio' ? '' : prev.telephony.twilioSid,
+                                        exotelConfigured:
+                                          provider === 'Exotel'
+                                            ? false
+                                            : prev.telephony.exotelConfigured,
+                                        exotelKey:
+                                          provider === 'Exotel' ? '' : prev.telephony.exotelKey,
+                                      },
+                                    }));
+                                    flashBanner(`${provider} disconnected.`);
+                                  }}
+                                  className="h-[28px] rounded-[8px] px-2.5 text-[12px] text-[#7c7c7c] hover:bg-[#f3f3f3] hover:text-[#171717]"
+                                >
+                                  Disconnect
+                                </button>
+                              </>
                             )}
                             <button
                               type="button"
@@ -1801,7 +1907,7 @@ export function SettingsModal({
               detailPlaceholder: 'IMAP / SMTP provider',
             })}
 
-          {/* Remaining System & User Management tabs */}
+          {/* Remaining System & User Management tabs matching live Frappe CRM */}
           {(activeTab === 'general' ||
             activeTab === 'brand' ||
             activeTab === 'defaults' ||
@@ -1811,55 +1917,251 @@ export function SettingsModal({
             activeTab === 'sales-hierarchy') && (
             <div className="flex-1 overflow-y-auto p-[32px]">
               <h2 className="text-[18px] font-semibold capitalize text-[#171717]">
-                {activeTab.replace('-', ' ')}
+                {activeTab === 'general'
+                  ? 'General Settings'
+                  : activeTab === 'defaults'
+                    ? 'System Defaults'
+                    : activeTab === 'brand'
+                      ? 'Brand Settings'
+                      : activeTab === 'invite-user'
+                        ? 'Send Invites To'
+                        : activeTab.replace('-', ' ')}
               </h2>
               <p className="mt-[4px] text-[14px] text-[#525252]">
-                Configure {activeTab.replace('-', ' ')} settings for your CRM workspace.
+                {activeTab === 'general' && 'Configure general settings for your application.'}
+                {activeTab === 'dashboard' && 'Choose how the dashboard forecasts deals and shows currency.'}
+                {activeTab === 'defaults' && 'Set the currency, number, date and time formats used across your CRM.'}
+                {activeTab === 'brand' && 'Configure your brand name, logo and favicon.'}
+                {activeTab === 'users' && 'Add or invite users and choose their role to control what they can see and do.'}
+                {activeTab === 'invite-user' && 'Invite users to access CRM. Specify their roles to control access and permissions.'}
+                {activeTab === 'sales-hierarchy' && 'Restrict visibility of Leads and Deals based on a reporting tree.'}
               </p>
 
-              <div className="mt-6 flex max-w-[540px] flex-col gap-5">
-                {(activeTab === 'general' || activeTab === 'brand') && (
+              <div className="mt-6 flex max-w-[600px] flex-col gap-5">
+                {activeTab === 'general' && (
+                  <>
+                    {(
+                      [
+                        [
+                          'updateTimestampOnComm',
+                          'Update timestamp on new communication',
+                          'Update the modified timestamp on new email communication & comments for leads & deals',
+                        ],
+                        [
+                          'markRepliedOnResponse',
+                          'Mark lead/deal as replied on response',
+                          'Automatically sets communication status to "Replied" when a response is received.',
+                        ],
+                        [
+                          'reopenOnNewComm',
+                          'Reopen lead/deal on new communication',
+                          'Automatically sets communication status to "Open" when a new communication is created.',
+                        ],
+                        [
+                          'morningDigestEmail',
+                          'Morning digest email',
+                          'Email each sales user their follow-ups, replies, new assignments and tasks at 8 AM.',
+                        ],
+                      ] as const
+                    ).map(([key, title, desc]) => (
+                      <div key={key} className="flex items-start justify-between gap-4 border-b border-[#f3f3f3] pb-4">
+                        <div>
+                          <p className="text-[14px] font-medium text-[#171717]">{title}</p>
+                          <p className="mt-0.5 text-[12px] text-[#7c7c7c]">{desc}</p>
+                        </div>
+                        <ToggleSwitch
+                          checked={settings.general[key]}
+                          onChange={(checked) =>
+                            onUpdateSettings((prev) => ({
+                              ...prev,
+                              general: { ...prev.general, [key]: checked },
+                            }))
+                          }
+                        />
+                      </div>
+                    ))}
+
+                    <div className="flex items-center justify-between gap-4">
+                      <div>
+                        <p className="text-[14px] font-medium text-[#171717]">Timeline timestamp format</p>
+                        <p className="text-[12px] text-[#7c7c7c]">Show timestamps as relative time or exact date &amp; time</p>
+                      </div>
+                      <select
+                        value={settings.general.timelineFormat}
+                        onChange={(e) =>
+                          onUpdateSettings((prev) => ({
+                            ...prev,
+                            general: {
+                              ...prev.general,
+                              timelineFormat: e.target.value as 'Relative' | 'Exact',
+                            },
+                          }))
+                        }
+                        className="h-[30px] w-[160px] rounded-[8px] border border-[#e2e2e2] bg-[#fafafa] px-2.5 text-[13px] text-[#171717]"
+                      >
+                        <option value="Relative">Relative</option>
+                        <option value="Exact">Exact Date &amp; Time</option>
+                      </select>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-4">
+                      <div>
+                        <p className="text-[14px] font-medium text-[#171717]">Timeline sort order</p>
+                        <p className="text-[12px] text-[#7c7c7c]">Order of activities, emails, comments and calls</p>
+                      </div>
+                      <select
+                        value={settings.general.timelineSortOrder}
+                        onChange={(e) =>
+                          onUpdateSettings((prev) => ({
+                            ...prev,
+                            general: {
+                              ...prev.general,
+                              timelineSortOrder: e.target.value as 'Oldest First' | 'Newest First',
+                            },
+                          }))
+                        }
+                        className="h-[30px] w-[160px] rounded-[8px] border border-[#e2e2e2] bg-[#fafafa] px-2.5 text-[13px] text-[#171717]"
+                      >
+                        <option value="Oldest First">Oldest First</option>
+                        <option value="Newest First">Newest First</option>
+                      </select>
+                    </div>
+                  </>
+                )}
+
+                {activeTab === 'brand' && (
                   <>
                     <SettingInput
-                      label="Brand / Workspace Name"
+                      label="Brand Name"
                       value={settings.brandName}
                       onChange={(val) =>
                         onUpdateSettings((prev) => ({ ...prev, brandName: val || 'CRM' }))
                       }
                     />
-                    {activeTab === 'brand' && (
+
+                    <div className="flex items-center justify-between gap-4 rounded-[10px] border border-[#ededed] p-3.5">
                       <div>
-                        <p className="mb-2 text-[13px] font-medium text-[#171717]">
-                          Primary Accent Color
+                        <p className="text-[13px] font-medium text-[#171717]">Brand Logo</p>
+                        <p className="text-[12px] text-[#7c7c7c]">
+                          Appears in the left sidebar. Recommended 32x32 px PNG or SVG.
                         </p>
-                        <div className="flex items-center gap-2.5">
-                          {ACCENT_COLORS.map((color) => {
-                            const selected = settings.accentColor === color;
-                            return (
-                              <button
-                                key={color}
-                                type="button"
-                                onClick={() => {
-                                  onUpdateSettings((prev) => ({ ...prev, accentColor: color }));
-                                  flashBanner('Brand accent color applied.');
-                                }}
-                                style={{ backgroundColor: color }}
-                                className={`size-[28px] rounded-full transition-transform ${
-                                  selected ? 'scale-110 ring-2 ring-[#171717] ring-offset-2' : ''
-                                }`}
-                              />
-                            );
-                          })}
-                        </div>
                       </div>
-                    )}
+                      <div className="flex items-center gap-2">
+                        {settings.brandLogoDataUrl && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onUpdateSettings((prev) => ({ ...prev, brandLogoDataUrl: '' }))
+                            }
+                            className="h-[28px] rounded-[8px] px-2.5 text-[12px] text-[#7c7c7c] hover:bg-[#f3f3f3]"
+                          >
+                            Reset
+                          </button>
+                        )}
+                        <label className="flex h-[28px] cursor-pointer items-center gap-1.5 rounded-[8px] border border-[#e2e2e2] bg-white px-3 text-[12px] font-medium text-[#171717] hover:bg-[#fafafa]">
+                          <Upload className="size-3.5" />
+                          <span>Upload</span>
+                          <input
+                            type="file"
+                            accept="image/png,image/svg+xml,image/jpeg"
+                            className="sr-only"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (!file) return;
+                              const reader = new FileReader();
+                              reader.onload = () => {
+                                if (typeof reader.result === 'string') {
+                                  onUpdateSettings((prev) => ({
+                                    ...prev,
+                                    brandLogoDataUrl: reader.result as string,
+                                  }));
+                                  flashBanner('Brand logo uploaded.');
+                                }
+                              };
+                              reader.readAsDataURL(file);
+                            }}
+                          />
+                        </label>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-4 rounded-[10px] border border-[#ededed] p-3.5">
+                      <div>
+                        <p className="text-[13px] font-medium text-[#171717]">Favicon</p>
+                        <p className="text-[12px] text-[#7c7c7c]">
+                          Appears next to the title in your browser tab.
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {settings.faviconDataUrl && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onUpdateSettings((prev) => ({ ...prev, faviconDataUrl: '' }))
+                            }
+                            className="h-[28px] rounded-[8px] px-2.5 text-[12px] text-[#7c7c7c] hover:bg-[#f3f3f3]"
+                          >
+                            Reset
+                          </button>
+                        )}
+                        <label className="flex h-[28px] cursor-pointer items-center gap-1.5 rounded-[8px] border border-[#e2e2e2] bg-white px-3 text-[12px] font-medium text-[#171717] hover:bg-[#fafafa]">
+                          <Upload className="size-3.5" />
+                          <span>Upload</span>
+                          <input
+                            type="file"
+                            accept="image/png,image/svg+xml,image/x-icon"
+                            className="sr-only"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (!file) return;
+                              const reader = new FileReader();
+                              reader.onload = () => {
+                                if (typeof reader.result === 'string') {
+                                  onUpdateSettings((prev) => ({
+                                    ...prev,
+                                    faviconDataUrl: reader.result as string,
+                                  }));
+                                  flashBanner('Favicon updated.');
+                                }
+                              };
+                              reader.readAsDataURL(file);
+                            }}
+                          />
+                        </label>
+                      </div>
+                    </div>
+
+                    <div>
+                      <p className="mb-2 text-[13px] font-medium text-[#171717]">
+                        Primary Accent Color
+                      </p>
+                      <div className="flex items-center gap-2.5">
+                        {ACCENT_COLORS.map((color) => {
+                          const selected = settings.accentColor === color;
+                          return (
+                            <button
+                              key={color}
+                              type="button"
+                              onClick={() => {
+                                onUpdateSettings((prev) => ({ ...prev, accentColor: color }));
+                                flashBanner('Brand accent color applied.');
+                              }}
+                              style={{ backgroundColor: color }}
+                              className={`size-[28px] rounded-full transition-transform ${
+                                selected ? 'scale-110 ring-2 ring-[#171717] ring-offset-2' : ''
+                              }`}
+                            />
+                          );
+                        })}
+                      </div>
+                    </div>
                   </>
                 )}
 
-                {(activeTab === 'general' || activeTab === 'defaults') && (
-                  <>
+                {activeTab === 'defaults' && (
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <label className="flex flex-col gap-1 text-[13px] font-medium text-[#171717]">
-                      Currency (applied to all amounts)
+                      Currency
                       <select
                         value={settings.currency}
                         onChange={(e) => {
@@ -1876,6 +2178,94 @@ export function SettingsModal({
                       </select>
                     </label>
                     <label className="flex flex-col gap-1 text-[13px] font-medium text-[#171717]">
+                      Currency Precision
+                      <select
+                        value={String(settings.currencyPrecision)}
+                        onChange={(e) =>
+                          onUpdateSettings((prev) => ({
+                            ...prev,
+                            currencyPrecision: Number(e.target.value),
+                          }))
+                        }
+                        className="h-[32px] rounded-[8px] border border-[#e2e2e2] bg-[#fafafa] px-2.5 text-[13px] font-normal text-[#171717]"
+                      >
+                        {['0', '1', '2', '3'].map((p) => (
+                          <option key={p} value={p}>
+                            {p} decimal places
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="flex flex-col gap-1 text-[13px] font-medium text-[#171717]">
+                      Number Format
+                      <select
+                        value={settings.numberFormat}
+                        onChange={(e) =>
+                          onUpdateSettings((prev) => ({
+                            ...prev,
+                            numberFormat: e.target.value as CrmSettings['numberFormat'],
+                          }))
+                        }
+                        className="h-[32px] rounded-[8px] border border-[#e2e2e2] bg-[#fafafa] px-2.5 text-[13px] font-normal text-[#171717]"
+                      >
+                        <option value="#,###.##">#,###.##</option>
+                        <option value="#.###,##">#.###,##</option>
+                        <option value="#,##,###.##">#,##,###.##</option>
+                      </select>
+                    </label>
+                    <label className="flex flex-col gap-1 text-[13px] font-medium text-[#171717]">
+                      Float Precision
+                      <select
+                        value={String(settings.floatPrecision)}
+                        onChange={(e) =>
+                          onUpdateSettings((prev) => ({
+                            ...prev,
+                            floatPrecision: Number(e.target.value),
+                          }))
+                        }
+                        className="h-[32px] rounded-[8px] border border-[#e2e2e2] bg-[#fafafa] px-2.5 text-[13px] font-normal text-[#171717]"
+                      >
+                        {['1', '2', '3'].map((p) => (
+                          <option key={p} value={p}>
+                            {p}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="flex flex-col gap-1 text-[13px] font-medium text-[#171717]">
+                      Date Format
+                      <select
+                        value={settings.dateFormat}
+                        onChange={(e) =>
+                          onUpdateSettings((prev) => ({
+                            ...prev,
+                            dateFormat: e.target.value as CrmSettings['dateFormat'],
+                          }))
+                        }
+                        className="h-[32px] rounded-[8px] border border-[#e2e2e2] bg-[#fafafa] px-2.5 text-[13px] font-normal text-[#171717]"
+                      >
+                        <option value="YYYY-MM-DD">YYYY-MM-DD</option>
+                        <option value="DD/MM/YYYY">DD/MM/YYYY</option>
+                        <option value="MM/DD/YYYY">MM/DD/YYYY</option>
+                      </select>
+                    </label>
+                    <label className="flex flex-col gap-1 text-[13px] font-medium text-[#171717]">
+                      Time Format
+                      <select
+                        value={settings.timeFormat}
+                        onChange={(e) =>
+                          onUpdateSettings((prev) => ({
+                            ...prev,
+                            timeFormat: e.target.value as CrmSettings['timeFormat'],
+                          }))
+                        }
+                        className="h-[32px] rounded-[8px] border border-[#e2e2e2] bg-[#fafafa] px-2.5 text-[13px] font-normal text-[#171717]"
+                      >
+                        <option value="12 Hour">12 Hour</option>
+                        <option value="24 Hour">24 Hour</option>
+                      </select>
+                    </label>
+                    <label className="flex flex-col gap-1 text-[13px] font-medium text-[#171717] sm:col-span-2">
                       Default List Layout
                       <select
                         value={settings.defaultView}
@@ -1893,32 +2283,102 @@ export function SettingsModal({
                         <option value="group-by">Group By</option>
                       </select>
                     </label>
-                  </>
+                  </div>
                 )}
 
                 {activeTab === 'dashboard' && (
                   <div className="flex flex-col gap-4">
-                    <label className="flex flex-col gap-1 text-[13px] font-medium text-[#171717]">
-                      Default Dashboard Date Range
-                      <select
-                        value={settings.defaultDateRange}
-                        onChange={(e) =>
+                    <div className="flex items-start justify-between gap-4 border-b border-[#f3f3f3] pb-3">
+                      <div>
+                        <p className="text-[13px] font-medium text-[#171717]">Enable Forecasting</p>
+                        <p className="text-[12px] text-[#7c7c7c]">
+                          Turn on deal value forecasting on Home &amp; Dashboard by default
+                        </p>
+                      </div>
+                      <ToggleSwitch
+                        checked={settings.dashboardConfig.enableForecasting}
+                        onChange={(checked) =>
                           onUpdateSettings((prev) => ({
                             ...prev,
-                            defaultDateRange: e.target.value as DashboardDateRange,
+                            dashboardConfig: {
+                              ...prev.dashboardConfig,
+                              enableForecasting: checked,
+                            },
                           }))
                         }
-                        className="h-[32px] rounded-[8px] border border-[#e2e2e2] bg-[#fafafa] px-2.5 text-[13px] font-normal text-[#171717]"
-                      >
-                        {(['Last 7 Days', 'Last 30 Days', 'Last 90 Days', 'This Year'] as const).map(
-                          (r) => (
-                            <option key={r} value={r}>
-                              {r}
-                            </option>
-                          )
-                        )}
-                      </select>
-                    </label>
+                      />
+                    </div>
+
+                    <div className="flex items-start justify-between gap-4 border-b border-[#f3f3f3] pb-3">
+                      <div>
+                        <p className="text-[13px] font-medium text-[#171717]">
+                          Auto Update Expected Deal Value
+                        </p>
+                        <p className="text-[12px] text-[#7c7c7c]">
+                          Automatically compute weighted revenue from probability and pipeline value
+                        </p>
+                      </div>
+                      <ToggleSwitch
+                        checked={settings.dashboardConfig.autoUpdateExpectedDealValue}
+                        onChange={(checked) =>
+                          onUpdateSettings((prev) => ({
+                            ...prev,
+                            dashboardConfig: {
+                              ...prev.dashboardConfig,
+                              autoUpdateExpectedDealValue: checked,
+                            },
+                          }))
+                        }
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <label className="flex flex-col gap-1 text-[13px] font-medium text-[#171717]">
+                        Exchange Rate Provider
+                        <select
+                          value={settings.dashboardConfig.exchangeRateProvider}
+                          onChange={(e) =>
+                            onUpdateSettings((prev) => ({
+                              ...prev,
+                              dashboardConfig: {
+                                ...prev.dashboardConfig,
+                                exchangeRateProvider: e.target.value as
+                                  | 'Frankfurter'
+                                  | 'OpenExchangeRates'
+                                  | 'ECB',
+                              },
+                            }))
+                          }
+                          className="h-[32px] rounded-[8px] border border-[#e2e2e2] bg-[#fafafa] px-2.5 text-[13px] font-normal text-[#171717]"
+                        >
+                          <option value="Frankfurter">Frankfurter</option>
+                          <option value="OpenExchangeRates">OpenExchangeRates</option>
+                          <option value="ECB">ECB</option>
+                        </select>
+                      </label>
+
+                      <label className="flex flex-col gap-1 text-[13px] font-medium text-[#171717]">
+                        Default Date Range
+                        <select
+                          value={settings.defaultDateRange}
+                          onChange={(e) =>
+                            onUpdateSettings((prev) => ({
+                              ...prev,
+                              defaultDateRange: e.target.value as DashboardDateRange,
+                            }))
+                          }
+                          className="h-[32px] rounded-[8px] border border-[#e2e2e2] bg-[#fafafa] px-2.5 text-[13px] font-normal text-[#171717]"
+                        >
+                          {(['Last 7 Days', 'Last 30 Days', 'Last 90 Days', 'This Year'] as const).map(
+                            (r) => (
+                              <option key={r} value={r}>
+                                {r}
+                              </option>
+                            )
+                          )}
+                        </select>
+                      </label>
+                    </div>
 
                     <div className="flex items-center justify-between rounded-[10px] border border-[#ededed] p-3.5">
                       <div>
@@ -1935,6 +2395,102 @@ export function SettingsModal({
                           onUpdateSettings((prev) => ({ ...prev, insightsInstalled: checked }))
                         }
                       />
+                    </div>
+
+                    {/* Insights Dashboards list */}
+                    <div className="rounded-[10px] border border-[#ededed] p-3.5">
+                      <p className="mb-2 text-[13px] font-medium text-[#171717]">
+                        Insights Dashboards
+                      </p>
+                      <div className="flex flex-col gap-2">
+                        {settings.dashboardConfig.dashboards.map((dash) => (
+                          <div
+                            key={dash.id}
+                            className="flex items-center justify-between rounded-[8px] border border-[#ededed] bg-[#fafafa] px-3 py-2 text-[13px]"
+                          >
+                            <span className="font-medium text-[#171717]">{dash.name}</span>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onUpdateSettings((prev) => ({
+                                    ...prev,
+                                    dashboardConfig: {
+                                      ...prev.dashboardConfig,
+                                      dashboards: prev.dashboardConfig.dashboards.map((d) => ({
+                                        ...d,
+                                        isDefault: d.id === dash.id,
+                                      })),
+                                    },
+                                  }))
+                                }
+                                className={`rounded px-2 py-0.5 text-[11px] ${
+                                  dash.isDefault
+                                    ? 'btn-accent text-white'
+                                    : 'bg-[#ededed] text-[#525252]'
+                                }`}
+                              >
+                                {dash.isDefault ? 'Default' : 'Set Default'}
+                              </button>
+                              {settings.dashboardConfig.dashboards.length > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onUpdateSettings((prev) => ({
+                                      ...prev,
+                                      dashboardConfig: {
+                                        ...prev.dashboardConfig,
+                                        dashboards: prev.dashboardConfig.dashboards.filter(
+                                          (d) => d.id !== dash.id
+                                        ),
+                                      },
+                                    }))
+                                  }
+                                  className="text-[#7c7c7c] hover:text-[#171717]"
+                                >
+                                  <Trash2 className="size-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            if (!newDashName.trim()) return;
+                            onUpdateSettings((prev) => ({
+                              ...prev,
+                              dashboardConfig: {
+                                ...prev.dashboardConfig,
+                                dashboards: [
+                                  ...prev.dashboardConfig.dashboards,
+                                  {
+                                    id: `dash-${Date.now()}`,
+                                    name: newDashName.trim(),
+                                    isDefault: false,
+                                  },
+                                ],
+                              },
+                            }));
+                            setNewDashName('');
+                          }}
+                          className="mt-1 flex gap-2"
+                        >
+                          <input
+                            type="text"
+                            value={newDashName}
+                            onChange={(e) => setNewDashName(e.target.value)}
+                            placeholder="New dashboard name..."
+                            className="h-[28px] flex-1 rounded-[6px] border border-[#e2e2e2] bg-white px-2.5 text-[12px]"
+                          />
+                          <button
+                            type="submit"
+                            className="h-[28px] rounded-[6px] bg-[#f3f3f3] px-3 text-[12px] font-medium text-[#171717] hover:bg-[#e8e8e8]"
+                          >
+                            Add dashboard
+                          </button>
+                        </form>
+                      </div>
                     </div>
 
                     <div className="flex flex-col gap-2.5 rounded-[10px] border border-[#ededed] p-3.5">
@@ -1998,6 +2554,7 @@ export function SettingsModal({
                           >
                             <option value="Admin">Admin</option>
                             <option value="Sales Manager">Sales Manager</option>
+                            <option value="Sales User">Sales User</option>
                             <option value="Sales Rep">Sales Rep</option>
                           </select>
                           {u.id !== 'user-owner' && (
@@ -2024,66 +2581,112 @@ export function SettingsModal({
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
-                      if (!inviteEmail.trim()) return;
-                      const derivedName =
-                        inviteName.trim() || inviteEmail.trim().split('@')[0] || 'Teammate';
-                      const newUser: TeamUser = {
-                        id: `user-${Date.now()}`,
-                        name: derivedName,
-                        email: inviteEmail.trim(),
+                      const emails = inviteEmail
+                        .split(',')
+                        .map((s) => s.trim())
+                        .filter(Boolean);
+                      if (emails.length === 0) return;
+                      const added: TeamUser[] = emails.map((email, idx) => ({
+                        id: `user-${Date.now()}-${idx}`,
+                        name:
+                          (emails.length === 1 && inviteName.trim()) ||
+                          email.split('@')[0] ||
+                          'Teammate',
+                        email,
                         role: inviteRole,
                         status: 'Invited',
                         joinedAt: 'Just now',
-                      };
+                      }));
                       onUpdateSettings((prev) => ({
                         ...prev,
-                        users: [...prev.users, newUser],
+                        users: [...prev.users, ...added],
                       }));
                       setInviteName('');
                       setInviteEmail('');
-                      flashBanner(`Added ${derivedName} (${inviteRole}) to workspace users.`);
+                      flashBanner(`Invited ${added.length} user(s) as ${inviteRole}.`);
                     }}
                     className="flex flex-col gap-3 rounded-[10px] border border-[#ededed] bg-[#fafafa] p-4"
                   >
-                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                      <input
-                        type="text"
-                        value={inviteName}
-                        onChange={(e) => setInviteName(e.target.value)}
-                        placeholder="Full name"
-                        className="h-[32px] rounded-[8px] border border-[#e2e2e2] bg-white px-3 text-[13px]"
-                      />
-                      <input
-                        type="email"
+                    <label className="flex flex-col gap-1 text-[13px] font-medium text-[#171717]">
+                      Invite By Email
+                      <textarea
+                        rows={2}
                         required
                         value={inviteEmail}
                         onChange={(e) => setInviteEmail(e.target.value)}
-                        placeholder="teammate@company.com"
-                        className="h-[32px] rounded-[8px] border border-[#e2e2e2] bg-white px-3 text-[13px]"
+                        placeholder="user1@company.com, user2@company.com"
+                        className="rounded-[8px] border border-[#e2e2e2] bg-white p-2.5 text-[13px] font-normal"
                       />
-                    </div>
+                      <span className="text-[11px] font-normal text-[#7c7c7c]">
+                        You can invite multiple users by comma separating their email addresses
+                      </span>
+                    </label>
+                    <input
+                      type="text"
+                      value={inviteName}
+                      onChange={(e) => setInviteName(e.target.value)}
+                      placeholder="Optional display name (single invite)"
+                      className="h-[32px] rounded-[8px] border border-[#e2e2e2] bg-white px-3 text-[13px]"
+                    />
                     <div className="flex items-center justify-between gap-2">
-                      <select
-                        value={inviteRole}
-                        onChange={(e) => setInviteRole(e.target.value as TeamUser['role'])}
-                        className="h-[32px] rounded-[8px] border border-[#e2e2e2] bg-white px-2.5 text-[13px]"
-                      >
-                        <option value="Sales Rep">Sales Rep</option>
-                        <option value="Sales Manager">Sales Manager</option>
-                        <option value="Admin">Admin</option>
-                      </select>
+                      <label className="flex items-center gap-2 text-[13px] text-[#171717]">
+                        <span>Invite As</span>
+                        <select
+                          value={inviteRole}
+                          onChange={(e) => setInviteRole(e.target.value as TeamUser['role'])}
+                          className="h-[32px] rounded-[8px] border border-[#e2e2e2] bg-white px-2.5 text-[13px]"
+                        >
+                          <option value="Sales User">Sales User</option>
+                          <option value="Sales Rep">Sales Rep</option>
+                          <option value="Sales Manager">Sales Manager</option>
+                          <option value="Admin">Admin</option>
+                        </select>
+                      </label>
                       <button
                         type="submit"
-                        className="btn-accent h-[32px] rounded-[8px] px-3.5 text-[13px] font-medium text-white"
+                        disabled={!inviteEmail.trim()}
+                        className="btn-accent h-[32px] rounded-[8px] px-3.5 text-[13px] font-medium text-white disabled:opacity-50"
                       >
-                        Add &amp; Send Invite
+                        Send Invites
                       </button>
                     </div>
                   </form>
                 )}
 
                 {activeTab === 'sales-hierarchy' && (
-                  <div className="flex flex-col gap-2.5">
+                  <div className="flex flex-col gap-3">
+                    <div className="flex items-center justify-between rounded-[10px] border border-[#ededed] bg-[#fafafa] p-3.5">
+                      <div>
+                        <p className="text-[13px] font-medium text-[#171717]">
+                          Sales Hierarchy Tree
+                        </p>
+                        <p className="text-[12px] text-[#7c7c7c]">
+                          {settings.salesHierarchyEnabled ? 'Enabled' : 'Disabled'} · Control reporting visibility
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateSettings((prev) => ({
+                              ...prev,
+                              salesHierarchyEnabled: !prev.salesHierarchyEnabled,
+                            }))
+                          }
+                          className="h-[28px] rounded-[8px] border border-[#e2e2e2] bg-white px-3 text-[12px] font-medium text-[#171717] hover:bg-[#f3f3f3]"
+                        >
+                          {settings.salesHierarchyEnabled ? 'Disable' : 'Enable'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('invite-user')}
+                          className="btn-accent h-[28px] rounded-[8px] px-3 text-[12px] font-medium text-white"
+                        >
+                          Add User
+                        </button>
+                      </div>
+                    </div>
+
                     {settings.users.map((u) => (
                       <div
                         key={u.id}

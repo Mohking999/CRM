@@ -4,18 +4,21 @@ import {
   BarChart3,
   CheckCircle2,
   ChevronDown,
+  History,
   Sparkles,
   TrendingUp,
 } from 'lucide-react';
 import { figmaAssets } from '../assets/figma';
 import type { AnyCrmRecord } from '../components/EntityModals';
-import type { CrmSettings, CrmState, EntityPageId } from '../types/crm';
+import type { CrmSettings, CrmState, EntityPageId, FlowMessage } from '../types/crm';
 import { formatMoney, isWithinDateRange } from '../utils/crmEngine';
 
 interface HomeViewProps {
   crmState: CrmState;
+  flowMessages: FlowMessage[];
   editMode: boolean;
   onAskFlow: (prompt: string) => void;
+  onOpenFlowDrawer: () => void;
   onSelectRecord: (entity: EntityPageId, record: AnyCrmRecord) => void;
   onToggleWidget: (widget: keyof CrmSettings['showHomeWidgets']) => void;
 }
@@ -25,12 +28,16 @@ const PERIODS = ['Last month', 'Last 7 days', 'Last 30 days', 'This quarter'] as
 
 export function HomeView({
   crmState,
+  flowMessages,
   editMode,
   onAskFlow,
+  onOpenFlowDrawer,
   onSelectRecord,
   onToggleWidget,
 }: HomeViewProps) {
   const [flowQuery, setFlowQuery] = useState('');
+  const [chatsOpen, setChatsOpen] = useState(false);
+  const [chatFilter, setChatFilter] = useState('');
   const [briefMode, setBriefMode] = useState<'team' | 'for-you'>('for-you');
   const [briefScope, setBriefScope] = useState<(typeof BRIEF_SCOPES)[number]>('Leads & Deals');
   const [scopeOpen, setScopeOpen] = useState(false);
@@ -42,7 +49,9 @@ export function HomeView({
 
   const [wonPeriod, setWonPeriod] = useState<(typeof PERIODS)[number]>('Last month');
   const [wonPeriodOpen, setWonPeriodOpen] = useState(false);
-  const [forecastingEnabled, setForecastingEnabled] = useState(false);
+  const [forecastingEnabled, setForecastingEnabled] = useState(
+    crmState.settings.dashboardConfig.enableForecasting
+  );
 
   const { settings, profile } = crmState;
   const currency = settings.currency;
@@ -190,17 +199,74 @@ export function HomeView({
                 </button>
               ))}
             </div>
-            <button
-              type="submit"
-              title="Send to Flow"
-              className={`flex size-[28px] shrink-0 items-center justify-center rounded-[8px] transition-colors ${
-                flowQuery.trim()
-                  ? 'btn-accent text-white'
-                  : 'bg-[#f3f3f3] text-[#999999]'
-              }`}
-            >
-              <ArrowUp className="size-[15px]" strokeWidth={2} />
-            </button>
+            <div className="relative flex items-center gap-[6px]">
+              <button
+                type="button"
+                title="Chats"
+                onClick={() => setChatsOpen((prev) => !prev)}
+                className="flex size-[28px] shrink-0 items-center justify-center rounded-[8px] text-[#525252] transition-colors hover:bg-[#f3f3f3] hover:text-[#171717]"
+              >
+                <History className="size-[15px]" strokeWidth={1.75} />
+              </button>
+              <button
+                type="submit"
+                title="Send to Flow"
+                className={`flex size-[28px] shrink-0 items-center justify-center rounded-[8px] transition-colors ${
+                  flowQuery.trim()
+                    ? 'btn-accent text-white'
+                    : 'bg-[#f3f3f3] text-[#999999]'
+                }`}
+              >
+                <ArrowUp className="size-[15px]" strokeWidth={2} />
+              </button>
+              {chatsOpen && (
+                <div className="shadow-menu-popover absolute right-0 top-[34px] z-30 w-[260px] rounded-[12px] bg-white p-[8px]">
+                  <input
+                    type="text"
+                    value={chatFilter}
+                    onChange={(e) => setChatFilter(e.target.value)}
+                    placeholder="Search chats..."
+                    className="mb-2 h-[28px] w-full rounded-[6px] border border-[#e2e2e2] px-2 text-[12px] text-[#171717] focus:outline-none"
+                  />
+                  <div className="max-h-[160px] overflow-y-auto">
+                    {flowMessages.filter(
+                      (m) =>
+                        m.role === 'user' &&
+                        m.content.toLowerCase().includes(chatFilter.toLowerCase())
+                    ).length === 0 ? (
+                      <p className="py-3 text-center text-[12px] text-[#7c7c7c]">
+                        No previous Flow chats yet.
+                      </p>
+                    ) : (
+                      flowMessages
+                        .filter(
+                          (m) =>
+                            m.role === 'user' &&
+                            m.content.toLowerCase().includes(chatFilter.toLowerCase())
+                        )
+                        .slice(-8)
+                        .reverse()
+                        .map((m) => (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() => {
+                              setChatsOpen(false);
+                              onOpenFlowDrawer();
+                            }}
+                            className="flex w-full flex-col rounded-[6px] px-2 py-1.5 text-left hover:bg-[#f3f3f3]"
+                          >
+                            <span className="truncate text-[12px] font-medium text-[#171717]">
+                              {m.content}
+                            </span>
+                            <span className="text-[10px] text-[#999999]">{m.timestamp}</span>
+                          </button>
+                        ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </form>
 

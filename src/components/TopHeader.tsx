@@ -100,7 +100,7 @@ export function TopHeader({
             <MoreHorizontal className="size-[16px]" />
           </button>
           {homeMoreOpen && (
-            <div className="shadow-menu-popover absolute right-0 top-[34px] z-30 w-[200px] rounded-[12px] bg-white p-[6px]">
+            <div className="shadow-menu-popover absolute right-0 top-[34px] z-30 w-[205px] rounded-[12px] bg-white p-[6px]">
               <button
                 type="button"
                 onClick={() => {
@@ -110,7 +110,18 @@ export function TopHeader({
                 className="flex w-full items-center gap-2 rounded-[8px] px-2 py-1.5 text-left text-[13px] text-[#383838] hover:bg-[#ededed]"
               >
                 <Sparkles className="size-3.5 text-[#525252]" />
-                <span>Toggle edit layout</span>
+                <span>Edit agent default</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setHomeMoreOpen(false);
+                  onEditLayoutClick?.();
+                }}
+                className="flex w-full items-center gap-2 rounded-[8px] px-2 py-1.5 text-left text-[13px] text-[#383838] hover:bg-[#ededed]"
+              >
+                <Sparkles className="size-3.5 text-[#525252]" />
+                <span>Edit manager default</span>
               </button>
               {onOpenDashboardSettings && (
                 <button

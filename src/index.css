@@ -141,3 +141,7 @@ html.dark .bg-\[\#171717\] span,
 html.dark .bg-\[\#171717\] svg {
   color: #171717 !important;
 }
+
+html.dark .btn-accent {
+  background-color: var(--crm-accent-dark, var(--crm-accent, #f4f4f5));
+}

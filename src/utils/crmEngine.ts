@@ -21,12 +21,31 @@ export const CURRENCY_SYMBOLS: Record<string, string> = {
   INR: '₹',
 };
 
-export function formatMoney(amount: number, currency = 'USD'): string {
+export function formatMoney(
+  amount: number,
+  currency = 'USD',
+  precision = 0,
+  numberFormat: CrmSettings['numberFormat'] = '#,###.##'
+): string {
   const symbol = CURRENCY_SYMBOLS[currency] ?? '$';
-  return `${symbol}${Math.round(amount).toLocaleString()}`;
+  const locale =
+    numberFormat === '#.###,##'
+      ? 'de-DE'
+      : numberFormat === '#,##,###.##'
+        ? 'en-IN'
+        : 'en-US';
+  const formatted = new Intl.NumberFormat(locale, {
+    minimumFractionDigits: precision,
+    maximumFractionDigits: precision,
+  }).format(amount);
+  return `${symbol}${formatted}`;
 }
 
-export function formatTimestamp(timezone = 'UTC', date = new Date()): string {
+export function formatTimestamp(
+  timezone = 'UTC',
+  date = new Date(),
+  timeFormat: CrmSettings['timeFormat'] = '12 Hour'
+): string {
   try {
     return new Intl.DateTimeFormat(undefined, {
       timeZone: timezone || 'UTC',
@@ -34,9 +53,14 @@ export function formatTimestamp(timezone = 'UTC', date = new Date()): string {
       day: 'numeric',
       hour: '2-digit',
       minute: '2-digit',
+      hour12: timeFormat === '12 Hour',
     }).format(date);
   } catch {
-    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return date.toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: timeFormat === '12 Hour',
+    });
   }
 }
 

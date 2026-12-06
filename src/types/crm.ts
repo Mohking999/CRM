@@ -39,6 +39,8 @@ export type SettingsTabId =
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 
+export type UserPresence = 'Active' | 'Away' | 'Busy';
+
 export type DashboardDateRange = 'Last 7 Days' | 'Last 30 Days' | 'Last 90 Days' | 'This Year';
 
 export interface AppMenuItem {
@@ -75,10 +77,16 @@ export interface TeamUser {
   id: string;
   name: string;
   email: string;
-  role: 'Admin' | 'Sales Manager' | 'Sales Rep';
+  role: 'Admin' | 'Sales Manager' | 'Sales Rep' | 'Sales User';
   reportsTo?: string;
   status: 'Active' | 'Invited';
   joinedAt: string;
+}
+
+export interface InsightsDashboardItem {
+  id: string;
+  name: string;
+  isDefault: boolean;
 }
 
 export interface CustomView {
@@ -102,14 +110,37 @@ export interface EnrichmentRules {
 
 export interface CrmSettings {
   theme: ThemeMode;
+  userPresence: UserPresence;
   language: string;
   timezone: string;
   brandName: string;
+  brandLogoDataUrl: string;
+  faviconDataUrl: string;
   accentColor: string;
   currency: string;
+  currencyPrecision: number;
+  numberFormat: '#,###.##' | '#.###,##' | '#,##,###.##';
+  floatPrecision: number;
+  dateFormat: 'YYYY-MM-DD' | 'DD/MM/YYYY' | 'MM/DD/YYYY';
+  timeFormat: '12 Hour' | '24 Hour';
   defaultView: ViewMode;
+  general: {
+    updateTimestampOnComm: boolean;
+    markRepliedOnResponse: boolean;
+    reopenOnNewComm: boolean;
+    morningDigestEmail: boolean;
+    timelineFormat: 'Relative' | 'Exact';
+    timelineSortOrder: 'Oldest First' | 'Newest First';
+  };
+  dashboardConfig: {
+    enableForecasting: boolean;
+    autoUpdateExpectedDealValue: boolean;
+    exchangeRateProvider: 'Frankfurter' | 'OpenExchangeRates' | 'ECB';
+    dashboards: InsightsDashboardItem[];
+  };
   insightsInstalled: boolean;
   defaultDateRange: DashboardDateRange;
+  salesHierarchyEnabled: boolean;
   showHomeWidgets: {
     brief: boolean;
     workload: boolean;
@@ -187,10 +218,14 @@ export interface Deal {
 
 export interface Contact {
   id: string;
+  salutation?: string;
   name: string;
   email: string;
   phone: string;
+  gender?: string;
   organization: string;
+  designation?: string;
+  address?: string;
   status: 'Active' | 'Inactive' | 'Lead';
   createdAt?: string;
   lastModified: string;
