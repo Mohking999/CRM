@@ -3,6 +3,7 @@ import {
   ArrowRightLeft,
   Cloud,
   Mail,
+  MessageCircle,
   Pencil,
   PhoneCall,
   Sparkles,
@@ -18,6 +19,11 @@ import {
   setApiBaseUrl,
   type DbConnectionStatus,
 } from '../utils/crmStorage';
+import {
+  buildWhatsAppUrl,
+  formatTelHref,
+  WHATSAPP_TEMPLATES,
+} from '../utils/crmIntelligence';
 import type {
   CallLog,
   Contact,
@@ -701,6 +707,12 @@ interface RecordDetailModalProps {
   onConvertLead: (lead: Lead) => void;
   onEnrichRecord: (entity: 'leads' | 'deals' | 'organizations', id: string) => string[];
   onQuickCall: (targetName: string, phoneNumber: string) => void;
+  onWhatsAppFollowUp?: (payload: {
+    recordName: string;
+    phone: string;
+    message: string;
+    entity: EntityPageId;
+  }) => void;
   onSendEmail: (payload: { to: string; subject: string; body: string; entity: EntityPageId; recordId: string; recordName: string }) => void;
   onToggleTaskDone: (task: Task) => void;
 }
@@ -716,12 +728,15 @@ export function RecordDetailModal({
   onConvertLead,
   onEnrichRecord,
   onQuickCall,
+  onWhatsAppFollowUp,
   onSendEmail,
   onToggleTaskDone,
 }: RecordDetailModalProps) {
   const [emailComposerOpen, setEmailComposerOpen] = useState(false);
   const [emailSubject, setEmailSubject] = useState('');
   const [emailBody, setEmailBody] = useState('');
+  const [whatsappOpen, setWhatsappOpen] = useState(false);
+  const [whatsappMessage, setWhatsappMessage] = useState('');
   const [feedback, setFeedback] = useState('');
   const [rightTab, setRightTab] = useState<'deals' | 'notes'>('deals');
 
@@ -764,6 +779,14 @@ export function RecordDetailModal({
         .replace(/\{\{organization\}\}/gi, recordOrg)
     );
     setEmailComposerOpen((p) => !p);
+  };
+
+  const openWhatsAppComposer = () => {
+    setEmailComposerOpen(false);
+    setWhatsappMessage(
+      WHATSAPP_TEMPLATES[0].buildText(recordName, crmState.profile.name, recordOrg)
+    );
+    setWhatsappOpen((p) => !p);
   };
 
   const inlineEditableKeys = new Set([
@@ -870,19 +893,29 @@ export function RecordDetailModal({
             </button>
           )}
           {(detail.entity === 'leads' || detail.entity === 'contacts') && (
-            <button
-              type="button"
-              onClick={() => {
-                onQuickCall(recordName, contactPhone || '+213 555 0199');
-                setFeedback(
-                  `Logged outgoing ${settings.telephony.defaultMedium || 'Twilio'} call.`
-                );
-              }}
-              className="flex h-[28px] items-center gap-1.5 rounded-[8px] border border-[#e2e2e2] bg-white px-2.5 text-[12px] font-medium text-[#171717] hover:bg-[#f3f3f3]"
-            >
-              <PhoneCall className="size-3.5" />
-              <span>Call</span>
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={openWhatsAppComposer}
+                className="flex h-[28px] items-center gap-1.5 rounded-[8px] bg-[#16a34a] px-2.5 text-[12px] font-medium text-white hover:bg-[#15803d]"
+              >
+                <MessageCircle className="size-3.5" />
+                <span>WhatsApp</span>
+              </button>
+              <a
+                href={formatTelHref(contactPhone || '+213 555 0199') || undefined}
+                onClick={() => {
+                  onQuickCall(recordName, contactPhone || '+213 555 0199');
+                  setFeedback(
+                    `Logged outgoing call to ${contactPhone || '+213 555 0199'}.`
+                  );
+                }}
+                className="flex h-[28px] items-center gap-1.5 rounded-[8px] border border-[#e2e2e2] bg-white px-2.5 text-[12px] font-medium text-[#171717] hover:bg-[#f3f3f3]"
+              >
+                <PhoneCall className="size-3.5" />
+                <span>Call</span>
+              </a>
+            </>
           )}
           {detail.entity === 'tasks' && (
             <button
@@ -904,6 +937,71 @@ export function RecordDetailModal({
           <div className="mx-5 mt-3 rounded-[8px] bg-[#f3f3f3] px-3 py-1.5 text-[12px] font-medium text-[#171717]">
             {feedback}
           </div>
+        )}
+
+        {whatsappOpen && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const targetPhone = contactPhone || '';
+              const url = buildWhatsAppUrl(targetPhone, whatsappMessage);
+              window.open(url, '_blank', 'noopener,noreferrer');
+              onWhatsAppFollowUp?.({
+                recordName,
+                phone: targetPhone,
+                message: whatsappMessage,
+                entity: detail.entity,
+              });
+              setWhatsappOpen(false);
+              setFeedback(`Opened WhatsApp & logged follow-up for ${recordName}.`);
+            }}
+            className="mx-5 mt-3 flex flex-col gap-2 rounded-[10px] border border-[#bbf7d0] bg-[#f0fdf4] p-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#166534]">
+              <span className="font-medium">
+                WhatsApp to: {contactPhone || 'No phone saved (opens WhatsApp share)'}
+              </span>
+              <div className="flex flex-wrap gap-1">
+                {WHATSAPP_TEMPLATES.map((tpl) => (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    onClick={() =>
+                      setWhatsappMessage(
+                        tpl.buildText(recordName, crmState.profile.name, recordOrg)
+                      )
+                    }
+                    className="rounded-[6px] border border-[#bbf7d0] bg-white px-2 py-0.5 text-[11px] font-medium text-[#166534] hover:bg-[#dcfce7]"
+                  >
+                    {tpl.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <textarea
+              rows={3}
+              required
+              value={whatsappMessage}
+              onChange={(e) => setWhatsappMessage(e.target.value)}
+              className="rounded-[8px] border border-[#bbf7d0] bg-white p-2 text-[12px] text-[#171717] focus:border-[#16a34a] focus:outline-none"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setWhatsappOpen(false)}
+                className="h-[28px] rounded-[8px] border border-[#e2e2e2] bg-white px-3 text-[12px] text-[#171717]"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="flex h-[28px] items-center gap-1.5 rounded-[8px] bg-[#16a34a] px-3 text-[12px] font-medium text-white hover:bg-[#15803d]"
+              >
+                <MessageCircle className="size-3.5" />
+                <span>Open WhatsApp &amp; Log</span>
+              </button>
+            </div>
+          </form>
         )}
 
         {emailComposerOpen && (

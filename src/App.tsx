@@ -468,6 +468,44 @@ export function App() {
     [crmState.deals, crmState.leads, crmState.organizations, crmState.settings, detailModal]
   );
 
+  const handleWhatsAppFollowUp = useCallback(
+    (payload: {
+      recordName: string;
+      phone: string;
+      message: string;
+      entity: EntityPageId;
+    }) => {
+      setCrmState((prev) => {
+        const stamp = formatTimestamp(prev.settings.timezone);
+        const note: Note = {
+          id: `notes-wa-${Date.now()}`,
+          title: `WhatsApp follow-up: ${payload.recordName}`,
+          relatedTo: payload.recordName,
+          content: `${payload.phone ? `[${payload.phone}] ` : ''}${payload.message}`,
+          author: prev.profile.name,
+          createdAt: new Date().toISOString(),
+          lastModified: stamp,
+        };
+        return {
+          ...prev,
+          notes: [note, ...prev.notes],
+          notifications: [
+            {
+              id: `notif-wa-${Date.now()}`,
+              title: `WhatsApp follow-up logged`,
+              description: `${payload.recordName} (${payload.phone || 'WhatsApp'})`,
+              category: payload.entity === 'deals' ? 'Deals' : 'Leads',
+              read: false,
+              timestamp: stamp,
+            },
+            ...prev.notifications,
+          ],
+        };
+      });
+    },
+    []
+  );
+
   const handleQuickCall = useCallback((targetName: string, phoneNumber: string) => {
     setCrmState((prev) => {
       const medium =
@@ -1108,6 +1146,7 @@ export function App() {
         onConvertLead={handleConvertLead}
         onEnrichRecord={handleEnrichRecord}
         onQuickCall={handleQuickCall}
+        onWhatsAppFollowUp={handleWhatsAppFollowUp}
         onSendEmail={handleSendEmail}
         onToggleTaskDone={handleToggleTaskDone}
       />

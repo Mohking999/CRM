@@ -1,10 +1,13 @@
 import { useState } from 'react';
 import {
+  AlertTriangle,
   ArrowUp,
   BarChart3,
   CheckCircle2,
   ChevronDown,
+  Flame,
   History,
+  MapPin,
   Sparkles,
   TrendingUp,
 } from 'lucide-react';
@@ -12,6 +15,7 @@ import { figmaAssets } from '../assets/figma';
 import type { AnyCrmRecord } from '../components/EntityModals';
 import type { CrmSettings, CrmState, EntityPageId, FlowMessage } from '../types/crm';
 import { formatMoney, isWithinDateRange } from '../utils/crmEngine';
+import { computeWorkspaceIntelligence } from '../utils/crmIntelligence';
 
 interface HomeViewProps {
   crmState: CrmState;
@@ -98,6 +102,8 @@ export function HomeView({
   const expectedRevenue = crmState.deals
     .filter((d) => d.status !== 'Lost')
     .reduce((sum, d) => sum + Math.round((d.amount * d.probability) / 100), 0);
+
+  const intelligence = computeWorkspaceIntelligence(crmState);
 
   const workloadTotal =
     (workloadFilter === 'deals' ? 0 : periodLeads.length) +
@@ -660,6 +666,151 @@ export function HomeView({
             )}
           </div>
         </div>
+
+        {/* Section - Smart Insights: Opportunities, Risks & Market Demand */}
+        <section className="flex flex-col gap-[12px]">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-[17px] font-semibold leading-[22.95px] tracking-[0.255px] text-[#0f0f0f]">
+              Smart Insights
+            </h2>
+            <span className="text-[12px] text-[#7c7c7c]">
+              Opportunity ranking, follow-up risk &amp; regional demand
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 gap-[16px] lg:grid-cols-3">
+            {/* Top Opportunities */}
+            <div className="flex flex-col gap-3 rounded-[8px] border border-[#ededed] bg-white p-[16px]">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5">
+                  <Flame className="size-4 text-[#ea580c]" />
+                  <span className="text-[14px] font-medium text-[#171717]">Top Opportunities</span>
+                </div>
+                <span className="text-[11px] text-[#7c7c7c]">
+                  {intelligence.topOpportunities.length} ranked
+                </span>
+              </div>
+              {intelligence.topOpportunities.length === 0 ? (
+                <p className="py-6 text-center text-[13px] text-[#7c7c7c]">
+                  Add or import leads and deals to rank opportunities.
+                </p>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  {intelligence.topOpportunities.map((opp) => (
+                    <button
+                      key={opp.id}
+                      type="button"
+                      onClick={() => onSelectRecord(opp.entity, opp.record)}
+                      className="flex items-start justify-between gap-2 rounded-[8px] border border-[#ededed] bg-[#fafafa] px-2.5 py-2 text-left transition-colors hover:bg-[#f3f3f3]"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[13px] font-medium text-[#171717]">
+                          {opp.title}
+                        </p>
+                        <p className="truncate text-[11px] text-[#7c7c7c]">{opp.subtitle}</p>
+                      </div>
+                      <span
+                        className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                          opp.tier === 'Hot'
+                            ? 'bg-[#fff7ed] text-[#c2410c]'
+                            : opp.tier === 'Warm'
+                              ? 'bg-[#fefce8] text-[#a16207]'
+                              : 'bg-[#f3f3f3] text-[#525252]'
+                        }`}
+                      >
+                        {opp.tier} · {opp.score}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* At-Risk / Needs Follow-Up */}
+            <div className="flex flex-col gap-3 rounded-[8px] border border-[#ededed] bg-white p-[16px]">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5">
+                  <AlertTriangle className="size-4 text-[#dc2626]" />
+                  <span className="text-[14px] font-medium text-[#171717]">
+                    Follow-Up Risk
+                  </span>
+                </div>
+                <span className="text-[11px] text-[#7c7c7c]">
+                  {intelligence.atRiskItems.length} alert(s)
+                </span>
+              </div>
+              {intelligence.atRiskItems.length === 0 ? (
+                <p className="py-6 text-center text-[13px] text-[#7c7c7c]">
+                  All active leads &amp; deals have recent outreach.
+                </p>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  {intelligence.atRiskItems.map((risk) => (
+                    <button
+                      key={risk.id}
+                      type="button"
+                      onClick={() => onSelectRecord(risk.entity, risk.record)}
+                      className="flex items-start justify-between gap-2 rounded-[8px] border border-[#fee2e2] bg-[#fef2f2]/50 px-2.5 py-2 text-left transition-colors hover:bg-[#fee2e2]/60"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[13px] font-medium text-[#171717]">
+                          {risk.title}
+                        </p>
+                        <p className="truncate text-[11px] text-[#991b1b]">{risk.reason}</p>
+                      </div>
+                      <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[11px] font-medium text-[#dc2626]">
+                        {risk.phone ? 'WhatsApp / Call' : risk.severity}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Market Demand by Wilaya */}
+            <div className="flex flex-col gap-3 rounded-[8px] border border-[#ededed] bg-white p-[16px]">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5">
+                  <MapPin className="size-4 text-[#2563eb]" />
+                  <span className="text-[14px] font-medium text-[#171717]">
+                    Market Trends
+                  </span>
+                </div>
+                {intelligence.transactionSplit.length > 0 && (
+                  <span className="text-[11px] text-[#7c7c7c]">
+                    {intelligence.transactionSplit.map((t) => `${t.label}: ${t.count}`).join(' · ')}
+                  </span>
+                )}
+              </div>
+              {intelligence.wilayaDemand.length === 0 ? (
+                <p className="py-6 text-center text-[13px] text-[#7c7c7c]">
+                  Import regional leads to see demand by Wilaya.
+                </p>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  {intelligence.wilayaDemand.map((seg) => {
+                    const max = intelligence.wilayaDemand[0]?.count || 1;
+                    const pct = Math.max(12, Math.round((seg.count / max) * 100));
+                    return (
+                      <div key={seg.label} className="flex flex-col gap-1">
+                        <div className="flex items-center justify-between text-[12px]">
+                          <span className="font-medium text-[#171717]">{seg.label}</span>
+                          <span className="text-[#7c7c7c]">{seg.count} lead(s)</span>
+                        </div>
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-[#f3f3f3]">
+                          <div
+                            className="h-full rounded-full bg-[#2563eb]"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
       </div>
     </div>
   );
