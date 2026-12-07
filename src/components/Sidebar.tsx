@@ -253,9 +253,6 @@ export function Sidebar({
           ) : (
             <div className="relative size-[24px] shrink-0 overflow-hidden rounded-[8px]">
               <img alt="" src={figmaAssets.logoBg} className="absolute inset-0 size-full" />
-              <div className="absolute inset-[30.1%_21.4%_23.08%_21.4%]">
-                <img alt="CRM" src={figmaAssets.logoMark} className="size-full" />
-              </div>
             </div>
           )}
           <span className="text-[14px] font-medium leading-[14px] tracking-[0.21px] text-[#0f0f0f]">
