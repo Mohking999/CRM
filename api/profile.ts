@@ -25,6 +25,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     const name = typeof body.name === 'string' ? body.name.trim() : '';
     const shortNameInput = typeof body.shortName === 'string' ? body.shortName.trim() : '';
     const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+    const phone = typeof body.phone === 'string' ? body.phone.trim() : undefined;
 
     if (!name || !email) {
       sendJson(res, 400, { error: 'Name and email are required.' });
@@ -43,6 +44,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
         name,
         shortName: shortNameInput || deriveShortName(name),
         email,
+        ...(phone !== undefined ? { phone } : {}),
       },
     });
 

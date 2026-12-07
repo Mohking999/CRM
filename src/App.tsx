@@ -57,6 +57,7 @@ import {
   logoutSession,
   pushRemoteCrmState,
   saveLocalCrmState,
+  updateUserPhoneApi,
   updateUserProfileApi,
   updateUserRoleApi,
   type DbConnectionStatus,
@@ -137,6 +138,7 @@ export function App() {
             shortName: signedInUser.shortName || signedInUser.name.split(' ')[0] || 'User',
             initial: signedInUser.name.charAt(0).toLowerCase() || 'u',
             email: signedInUser.email,
+            phone: signedInUser.phone ?? base.profile.phone ?? '',
           }
         : base.profile;
       return {
@@ -479,7 +481,7 @@ export function App() {
         type: 'Outgoing',
         status: 'Completed',
         duration: '04m 15s',
-        fromNumber: '+1 415 555 0100',
+        fromNumber: prev.profile.phone?.trim() || '+213 555 0100',
         toNumber: phoneNumber,
         note: `Initiated via ${medium}`,
         createdAt: new Date().toISOString(),
@@ -706,6 +708,7 @@ export function App() {
           name: profile.name,
           shortName: profile.shortName,
           email: profile.email,
+          phone: profile.phone ?? '',
         }).then((updatedUser) => {
           setCurrentUser(updatedUser);
         });
@@ -739,6 +742,7 @@ export function App() {
       email: string;
       password: string;
       role: TeamUser['role'];
+      phone?: string;
     }): Promise<TeamUser> => {
       const created = await createUserApi(input);
       setCrmState((prev) => ({
@@ -766,6 +770,22 @@ export function App() {
     },
     []
   );
+
+  const handleUpdateUserPhone = useCallback(async (id: string, phone: string): Promise<void> => {
+    const updated = await updateUserPhoneApi(id, phone);
+    setCurrentUser((prev) => (prev && prev.id === id ? updated : prev));
+    setCrmState((prev) => ({
+      ...prev,
+      profile:
+        currentUser?.id === id
+          ? { ...prev.profile, phone: updated.phone ?? '' }
+          : prev.profile,
+      settings: {
+        ...prev.settings,
+        users: prev.settings.users.map((u) => (u.id === id ? updated : u)),
+      },
+    }));
+  }, [currentUser?.id]);
 
   const handleDeleteUser = useCallback(async (id: string): Promise<void> => {
     await deleteUserApi(id);
@@ -1081,6 +1101,7 @@ export function App() {
           }}
           onCreateUser={authState === 'authenticated' ? handleCreateUser : undefined}
           onUpdateUserRole={authState === 'authenticated' ? handleUpdateUserRole : undefined}
+          onUpdateUserPhone={authState === 'authenticated' ? handleUpdateUserPhone : undefined}
           onDeleteUser={authState === 'authenticated' ? handleDeleteUser : undefined}
           onSyncLeadSource={handleSyncLeadSource}
           onSubmitWebForm={handleSubmitWebForm}
@@ -1096,8 +1117,8 @@ export function App() {
                 type: 'Outgoing',
                 status: 'Completed',
                 duration: '01m 00s',
-                fromNumber: '+1 415 555 0100',
-                toNumber: '+1 415 555 0199',
+                fromNumber: '+213 555 0100',
+                toNumber: '+213 555 0199',
                 note: `Verified ${provider} connection`,
                 lastModified: formatTimestamp(crmState.settings.timezone),
               },

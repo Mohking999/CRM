@@ -8,6 +8,7 @@ export interface PublicUser {
   id: string;
   name: string;
   email: string;
+  phone: string;
   role: UserRole;
   shortName: string;
   status: 'Active';
@@ -51,6 +52,7 @@ export function serializeUser(user: {
   id: string;
   name: string;
   email: string;
+  phone: string;
   role: string;
   shortName: string;
   createdAt: Date;
@@ -60,6 +62,7 @@ export function serializeUser(user: {
     id: user.id,
     name: user.name,
     email: user.email,
+    phone: user.phone ?? '',
     role,
     shortName: user.shortName,
     status: 'Active',

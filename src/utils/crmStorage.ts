@@ -252,7 +252,7 @@ export async function fetchAuthSession(apiBase = getApiBaseUrl()): Promise<{
 }
 
 export async function setupSuperAdmin(
-  input: { name: string; email: string; password: string },
+  input: { name: string; email: string; password: string; phone?: string },
   apiBase = getApiBaseUrl()
 ): Promise<TeamUser> {
   const data = await apiJsonRequest<{ user: TeamUser }>(
@@ -281,7 +281,7 @@ export async function logoutSession(apiBase = getApiBaseUrl()): Promise<void> {
 }
 
 export async function updateUserProfileApi(
-  profile: { name: string; shortName: string; email: string },
+  profile: { name: string; shortName: string; email: string; phone?: string },
   apiBase = getApiBaseUrl()
 ): Promise<TeamUser> {
   const data = await apiJsonRequest<{ user: TeamUser }>(
@@ -293,7 +293,7 @@ export async function updateUserProfileApi(
 }
 
 export async function createUserApi(
-  input: { name: string; email: string; password: string; role: TeamUser['role'] },
+  input: { name: string; email: string; password: string; role: TeamUser['role']; phone?: string },
   apiBase = getApiBaseUrl()
 ): Promise<TeamUser> {
   const data = await apiJsonRequest<{ user: TeamUser }>(
@@ -312,6 +312,19 @@ export async function updateUserRoleApi(
   const data = await apiJsonRequest<{ user: TeamUser }>(
     '/api/users',
     { method: 'PATCH', body: JSON.stringify({ id, role }) },
+    apiBase
+  );
+  return data.user;
+}
+
+export async function updateUserPhoneApi(
+  id: string,
+  phone: string,
+  apiBase = getApiBaseUrl()
+): Promise<TeamUser> {
+  const data = await apiJsonRequest<{ user: TeamUser }>(
+    '/api/users',
+    { method: 'PATCH', body: JSON.stringify({ id, phone }) },
     apiBase
   );
   return data.user;

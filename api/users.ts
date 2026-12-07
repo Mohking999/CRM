@@ -43,6 +43,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       const body = await readJsonBody(req);
       const name = typeof body.name === 'string' ? body.name.trim() : '';
       const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+      const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
       const password = typeof body.password === 'string' ? body.password : '';
       const requestedRole = typeof body.role === 'string' ? body.role : 'Worker';
       const role = isValidRole(requestedRole) ? requestedRole : 'Worker';
@@ -69,6 +70,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
         data: {
           name,
           email,
+          phone,
           passwordHash: hashPassword(password),
           role,
           shortName: deriveShortName(name),
@@ -81,9 +83,11 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     if (req.method === 'PATCH') {
       const body = await readJsonBody(req);
       const id = extractUserIdFromReq(req, body);
-      const role = typeof body.role === 'string' ? body.role : '';
-      if (!id || !isValidRole(role)) {
-        sendJson(res, 400, { error: 'Valid user id and role are required.' });
+      const hasRole = typeof body.role === 'string' && body.role.trim().length > 0;
+      const hasPhone = typeof body.phone === 'string';
+      const role = hasRole ? String(body.role) : '';
+      if (!id || (!hasRole && !hasPhone) || (hasRole && !isValidRole(role))) {
+        sendJson(res, 400, { error: 'Valid user id and role or phone are required.' });
         return;
       }
 
@@ -93,22 +97,30 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
         return;
       }
 
-      if ((target.role === 'Super Admin' || role === 'Super Admin') && actor.role !== 'Super Admin') {
-        sendJson(res, 403, { error: 'Only a Super Admin can modify Super Admin roles.' });
-        return;
-      }
-
-      if (target.role === 'Super Admin' && role !== 'Super Admin') {
-        const superAdmins = await prisma.user.count({ where: { role: 'Super Admin' } });
-        if (superAdmins <= 1) {
-          sendJson(res, 400, { error: 'Cannot demote the last Super Admin.' });
+      if (hasRole) {
+        if (
+          (target.role === 'Super Admin' || role === 'Super Admin') &&
+          actor.role !== 'Super Admin'
+        ) {
+          sendJson(res, 403, { error: 'Only a Super Admin can modify Super Admin roles.' });
           return;
+        }
+
+        if (target.role === 'Super Admin' && role !== 'Super Admin') {
+          const superAdmins = await prisma.user.count({ where: { role: 'Super Admin' } });
+          if (superAdmins <= 1) {
+            sendJson(res, 400, { error: 'Cannot demote the last Super Admin.' });
+            return;
+          }
         }
       }
 
       const updated = await prisma.user.update({
         where: { id },
-        data: { role },
+        data: {
+          ...(hasRole ? { role } : {}),
+          ...(hasPhone ? { phone: String(body.phone).trim() } : {}),
+        },
       });
       sendJson(res, 200, { user: serializeUser(updated) });
       return;

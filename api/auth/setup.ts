@@ -28,6 +28,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     const body = await readJsonBody(req);
     const name = typeof body.name === 'string' ? body.name.trim() : '';
     const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+    const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
     const password = typeof body.password === 'string' ? body.password : '';
 
     if (!name || !email || password.length < 6) {
@@ -41,6 +42,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       data: {
         name,
         email,
+        phone,
         passwordHash: hashPassword(password),
         role: 'Super Admin',
         shortName: deriveShortName(name),

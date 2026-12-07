@@ -47,8 +47,10 @@ interface SettingsModalProps {
     email: string;
     password: string;
     role: TeamUser['role'];
+    phone?: string;
   }) => Promise<TeamUser>;
   onUpdateUserRole?: (id: string, role: TeamUser['role']) => Promise<void>;
+  onUpdateUserPhone?: (id: string, phone: string) => Promise<void>;
   onDeleteUser?: (id: string) => Promise<void>;
   onSyncLeadSource: (source: SimpleSettingEntry) => void;
   onSubmitWebForm: (
@@ -155,6 +157,7 @@ export function SettingsModal({
   onClearWorkspace,
   onCreateUser,
   onUpdateUserRole,
+  onUpdateUserPhone,
   onDeleteUser,
   onSyncLeadSource,
   onSubmitWebForm,
@@ -168,6 +171,7 @@ export function SettingsModal({
   const [nameDraft, setNameDraft] = useState(profile.name);
   const [shortNameDraft, setShortNameDraft] = useState(profile.shortName);
   const [emailDraft, setEmailDraft] = useState(profile.email);
+  const [phoneDraft, setPhoneDraft] = useState(profile.phone ?? '');
   const [statusBanner, setStatusBanner] = useState('');
 
   // Enrichment
@@ -187,8 +191,10 @@ export function SettingsModal({
   // Team / Invite User & Dashboard drafts
   const [inviteName, setInviteName] = useState('');
   const [inviteEmail, setInviteEmail] = useState('');
+  const [invitePhone, setInvitePhone] = useState('');
   const [invitePassword, setInvitePassword] = useState('');
   const [inviteRole, setInviteRole] = useState<TeamUser['role']>('Worker');
+  const [userPhoneDrafts, setUserPhoneDrafts] = useState<Record<string, string>>({});
   const [newDashName, setNewDashName] = useState('');
 
   // Generic collection creation / editing state + structured fields
@@ -969,17 +975,19 @@ export function SettingsModal({
                   const cleanShort =
                     shortNameDraft.trim() || cleanName.split(' ')[0] || 'there';
                   const cleanEmail = emailDraft.trim() || profile.email;
+                  const cleanPhone = phoneDraft.trim();
                   onUpdateProfile({
                     name: cleanName,
                     shortName: cleanShort,
                     initial: cleanName.charAt(0).toLowerCase() || 'a',
                     email: cleanEmail,
+                    phone: cleanPhone,
                   });
                   onUpdateSettings((prev) => ({
                     ...prev,
                     users: prev.users.map((u) =>
                       u.id === (currentUser?.id ?? 'user-owner')
-                        ? { ...u, name: cleanName, email: cleanEmail }
+                        ? { ...u, name: cleanName, email: cleanEmail, phone: cleanPhone }
                         : u
                     ),
                   }));
@@ -998,6 +1006,12 @@ export function SettingsModal({
                   type="email"
                   value={emailDraft}
                   onChange={setEmailDraft}
+                />
+                <SettingInput
+                  label="Phone Number"
+                  value={phoneDraft}
+                  onChange={setPhoneDraft}
+                  placeholder="+213 555 0100"
                 />
                 <div>
                   <button
@@ -2548,7 +2562,7 @@ export function SettingsModal({
                   <div className="divide-y divide-[#ededed] rounded-[10px] border border-[#ededed]">
                     {settings.users.map((u) => (
                       <div key={u.id} className="flex items-center justify-between gap-3 p-3.5">
-                        <div>
+                        <div className="min-w-0 flex-1">
                           <p className="text-[14px] font-medium text-[#171717]">
                             {u.name}{' '}
                             {u.status === 'Invited' && (
@@ -2557,9 +2571,49 @@ export function SettingsModal({
                               </span>
                             )}
                           </p>
-                          <p className="text-[12px] text-[#7c7c7c]">{u.email}</p>
+                          <p className="text-[12px] text-[#7c7c7c]">
+                            {u.email}
+                            {u.phone ? ` · ${u.phone}` : ''}
+                          </p>
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input
+                            type="tel"
+                            value={userPhoneDrafts[u.id] ?? u.phone ?? ''}
+                            onChange={(e) =>
+                              setUserPhoneDrafts((prev) => ({ ...prev, [u.id]: e.target.value }))
+                            }
+                            placeholder="+213 555 0100"
+                            className="h-[28px] w-[136px] rounded-[6px] border border-[#e2e2e2] bg-white px-2 text-[12px] text-[#171717] focus:border-[#171717] focus:outline-none"
+                          />
+                          {(userPhoneDrafts[u.id] ?? u.phone ?? '') !== (u.phone ?? '') && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const nextPhone = (userPhoneDrafts[u.id] ?? '').trim();
+                                if (onUpdateUserPhone) {
+                                  void onUpdateUserPhone(u.id, nextPhone).then(
+                                    () => flashBanner(`Saved phone for ${u.name}.`),
+                                    (err) =>
+                                      flashBanner(
+                                        err instanceof Error ? err.message : 'Failed to save phone.'
+                                      )
+                                  );
+                                } else {
+                                  onUpdateSettings((prev) => ({
+                                    ...prev,
+                                    users: prev.users.map((x) =>
+                                      x.id === u.id ? { ...x, phone: nextPhone } : x
+                                    ),
+                                  }));
+                                  flashBanner(`Saved phone for ${u.name}.`);
+                                }
+                              }}
+                              className="h-[28px] rounded-[6px] bg-[#171717] px-2.5 text-[11px] font-medium text-white hover:bg-[#333333]"
+                            >
+                              Save
+                            </button>
+                          )}
                           <select
                             value={u.role}
                             disabled={u.id === currentUser?.id}
@@ -2634,10 +2688,12 @@ export function SettingsModal({
                           email: cleanEmail,
                           password: invitePassword,
                           role: inviteRole,
+                          phone: invitePhone.trim(),
                         }).then(
                           () => {
                             setInviteName('');
                             setInviteEmail('');
+                            setInvitePhone('');
                             setInvitePassword('');
                             flashBanner(`Created user ${cleanName} as ${inviteRole}.`);
                           },
@@ -2660,6 +2716,7 @@ export function SettingsModal({
                           email.split('@')[0] ||
                           'Teammate',
                         email,
+                        phone: emails.length === 1 ? invitePhone.trim() : '',
                         role: inviteRole,
                         status: 'Invited',
                         joinedAt: 'Just now',
@@ -2670,6 +2727,7 @@ export function SettingsModal({
                       }));
                       setInviteName('');
                       setInviteEmail('');
+                      setInvitePhone('');
                       flashBanner(`Invited ${added.length} user(s) as ${inviteRole}.`);
                     }}
                     className="flex flex-col gap-3 rounded-[10px] border border-[#ededed] bg-[#fafafa] p-4"
@@ -2690,6 +2748,13 @@ export function SettingsModal({
                       value={inviteName}
                       onChange={(e) => setInviteName(e.target.value)}
                       placeholder={onCreateUser ? 'Full name' : 'Optional display name (single invite)'}
+                      className="h-[32px] rounded-[8px] border border-[#e2e2e2] bg-white px-3 text-[13px]"
+                    />
+                    <input
+                      type="tel"
+                      value={invitePhone}
+                      onChange={(e) => setInvitePhone(e.target.value)}
+                      placeholder="Phone number (e.g. +213 555 0100)"
                       className="h-[32px] rounded-[8px] border border-[#e2e2e2] bg-white px-3 text-[13px]"
                     />
                     {onCreateUser && (
@@ -2814,11 +2879,13 @@ function SettingInput({
   value,
   onChange,
   type = 'text',
+  placeholder,
 }: {
   label: string;
   value: string;
   onChange: (val: string) => void;
   type?: string;
+  placeholder?: string;
 }) {
   return (
     <label className="flex flex-col gap-1.5 text-[13px] font-medium text-[#171717]">
@@ -2827,6 +2894,7 @@ function SettingInput({
         type={type}
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
         className="h-[32px] rounded-[8px] border border-[#e2e2e2] bg-[#fafafa] px-3 text-[13px] font-normal text-[#171717] focus:border-[#171717] focus:bg-white focus:outline-none"
       />
     </label>

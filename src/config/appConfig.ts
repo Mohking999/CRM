@@ -3,6 +3,7 @@ export interface UserProfile {
   shortName: string;
   initial: string;
   email: string;
+  phone?: string;
 }
 
 const defaultName = import.meta.env.VITE_USER_NAME || 'Workspace Admin';
@@ -18,5 +19,6 @@ export const APP_CONFIG = {
     shortName: defaultShortName,
     initial: defaultName.charAt(0).toLowerCase() || 'a',
     email: import.meta.env.VITE_USER_EMAIL || 'admin@example.com',
+    phone: '',
   } satisfies UserProfile,
 };

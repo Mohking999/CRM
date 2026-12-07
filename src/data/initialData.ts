@@ -45,6 +45,7 @@ export const DEFAULT_SETTINGS: CrmSettings = {
       id: 'user-owner',
       name: APP_CONFIG.defaultUser.name,
       email: APP_CONFIG.defaultUser.email,
+      phone: '',
       role: 'Super Admin',
       status: 'Active',
       joinedAt: 'Workspace creator',

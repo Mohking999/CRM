@@ -11,7 +11,13 @@ import {
   X,
 } from 'lucide-react';
 import type { UserProfile } from '../config/appConfig';
-import type { DbConnectionStatus } from '../utils/crmStorage';
+import {
+  checkRemoteDbHealth,
+  getApiBaseUrl,
+  pushRemoteCrmState,
+  setApiBaseUrl,
+  type DbConnectionStatus,
+} from '../utils/crmStorage';
 import type {
   CallLog,
   Contact,
@@ -1231,19 +1237,21 @@ export function InfoModal({
   onUpdateCloud,
 }: InfoModalProps) {
   const [importStatus, setImportStatus] = useState<string>('');
+  const [pastedImportText, setPastedImportText] = useState('');
   const [viewName, setViewName] = useState('');
   const [cloudEmail, setCloudEmail] = useState(
     crmState.settings.cloudAccount.email || crmState.profile.email
   );
+  const [cloudApiUrl, setCloudApiUrl] = useState(() => getApiBaseUrl());
+  const [cloudSyncing, setCloudSyncing] = useState(false);
   const [cloudFeedback, setCloudFeedback] = useState('');
 
   if (!modal) return null;
 
-  const handleFileImport = async (file: File | undefined) => {
-    if (!file) return;
+  const importRawText = (rawText: string, fileName = '') => {
     try {
-      const text = await file.text();
-      if (file.name.toLowerCase().endsWith('.json')) {
+      const text = rawText.replace(/^\uFEFF/, '');
+      if (fileName.toLowerCase().endsWith('.json') || text.trim().startsWith('{')) {
         const parsed = JSON.parse(text) as Partial<CrmState>;
         if (parsed && (Array.isArray(parsed.leads) || Array.isArray(parsed.contacts))) {
           onRestoreWorkspace({
@@ -1264,7 +1272,7 @@ export function InfoModal({
         return;
       }
 
-      const headers = parseCsvLine(lines[0]).map((h) => h.toLowerCase());
+      const headers = parseCsvLine(lines[0]).map((h) => h.replace(/^\uFEFF/, '').trim().toLowerCase());
       const targetEntity: EntityPageId = activeEntity ?? 'leads';
       const nowIso = new Date().toISOString();
       const stamp = formatTimestamp(crmState.settings.timezone);
@@ -1277,66 +1285,91 @@ export function InfoModal({
         });
 
         const id = `${targetEntity}-imp-${Date.now()}-${idx}`;
+        const phone = row.phone || row['téléphone'] || row.telephone || row.tel || '';
+        const locationSummary = [row.wilayas, row.commune].filter(Boolean).join(' - ');
+        const realEstateDetails = [
+          row.transaction,
+          row.types,
+          locationSummary,
+          row['budget (da)'],
+          row.paiement,
+          row['biens potentiels'],
+        ]
+          .filter(Boolean)
+          .join(' · ');
 
         if (targetEntity === 'leads') {
           return {
             id,
-            fullName: row.fullname || row['full name'] || row.name || `Lead ${idx + 1}`,
+            fullName:
+              row.fullname || row['full name'] || row.name || row.nom || `Lead ${idx + 1}`,
             email: row.email || '',
-            organization: row.organization || row.company || '',
+            organization: row.organization || row.company || realEstateDetails,
             status: (row.status as Lead['status']) || 'New',
             source: (row.source as Lead['source']) || 'Website',
-            phone: row.phone || '',
+            phone,
             website: row.website || '',
             owner: crmState.profile.name,
             createdAt: nowIso,
-            lastModified: stamp,
+            lastModified: row['date création'] || row['date creation'] || stamp,
           } satisfies Lead;
         }
         if (targetEntity === 'deals') {
           return {
             id,
-            title: row.title || row.name || `Deal ${idx + 1}`,
-            organization: row.organization || '',
+            title: row.title || row.name || row.nom || `Deal ${idx + 1}`,
+            organization: row.organization || realEstateDetails,
             status: (row.status as Deal['status']) || 'Qualification',
             probability: Number(row.probability) || 40,
             amount: Number(row.amount) || 0,
             primaryEmail: row.primaryemail || row['primary email'] || row.email || '',
             owner: crmState.profile.name,
             createdAt: nowIso,
-            lastModified: stamp,
+            lastModified: row['date création'] || row['date creation'] || stamp,
           } satisfies Deal;
         }
         if (targetEntity === 'organizations') {
           return {
             id,
-            name: row.name || row['organization name'] || `Organization ${idx + 1}`,
+            name:
+              row.name ||
+              row['organization name'] ||
+              row.nom ||
+              locationSummary ||
+              `Organization ${idx + 1}`,
             employees: row.employees || '11-50',
-            territory: row.territory || 'Algeria',
-            industry: row.industry || 'Software',
+            territory: row.territory || row.wilayas || 'Algeria',
+            industry: row.industry || row.types || 'Real Estate',
             website: row.website || '',
             createdAt: nowIso,
-            lastModified: stamp,
+            lastModified: row['date création'] || row['date creation'] || stamp,
           } satisfies Organization;
         }
         return {
           id,
-          name: row.name || row['full name'] || `Contact ${idx + 1}`,
+          name: row.name || row['full name'] || row.nom || `Contact ${idx + 1}`,
           email: row.email || row['email address'] || '',
-          phone: row.phone || '',
-          organization: row.organization || '',
+          phone,
+          organization: row.organization || realEstateDetails,
           status: (row.status as Contact['status']) || 'Active',
           createdAt: nowIso,
-          lastModified: stamp,
+          lastModified: row['date création'] || row['date creation'] || stamp,
         } satisfies Contact;
       });
 
       onImportRecords(targetEntity, records);
       setImportStatus(`Imported ${records.length} record(s).`);
+      setPastedImportText('');
       setTimeout(onClose, 500);
     } catch {
-      setImportStatus('Could not parse file. Please check CSV or JSON format.');
+      setImportStatus('Could not parse input. Please check CSV or JSON format.');
     }
+  };
+
+  const handleFileImport = async (file: File | undefined) => {
+    if (!file) return;
+    const text = await file.text();
+    importRawText(text, file.name);
   };
 
   const entitySavedViews = activeEntity
@@ -1389,6 +1422,24 @@ export function InfoModal({
                   Choose File
                 </span>
               </label>
+              <div className="flex flex-col gap-2">
+                <p className="text-[12px] font-medium text-[#171717]">Or Paste CSV / JSON</p>
+                <textarea
+                  rows={4}
+                  value={pastedImportText}
+                  onChange={(e) => setPastedImportText(e.target.value)}
+                  placeholder='Paste CSV rows (e.g. "NOM","TÉLÉPHONE","TRANSACTION",...) or JSON here'
+                  className="w-full rounded-[8px] border border-[#e2e2e2] bg-white p-2.5 text-[12px] text-[#171717] placeholder:text-[#999999] focus:border-[#171717] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  disabled={!pastedImportText.trim()}
+                  onClick={() => importRawText(pastedImportText)}
+                  className="btn-accent h-[30px] w-full rounded-[8px] text-[13px] font-medium text-white disabled:opacity-50"
+                >
+                  Import Pasted Data
+                </button>
+              </div>
               {importStatus && (
                 <p className="text-center text-[12px] font-medium text-[#171717]">
                   {importStatus}
@@ -1533,16 +1584,22 @@ export function InfoModal({
 
           {modal === 'cloud' && (
             <div className="flex flex-col gap-3">
-              <div className="flex items-center gap-2 rounded-[10px] border border-[#ededed] bg-[#fafafa] p-3">
-                <Cloud className="size-5 text-[#171717]" />
-                <div>
+              <div className="flex items-center gap-2.5 rounded-[10px] border border-[#ededed] bg-[#fafafa] p-3">
+                <Cloud
+                  className={`size-5 shrink-0 ${
+                    dbStatus === 'connected' ? 'text-[#16a34a]' : 'text-[#7c7c7c]'
+                  }`}
+                />
+                <div className="min-w-0 flex-1">
                   <p className="font-medium text-[#171717]">
-                    {crmState.settings.cloudAccount.signedIn
-                      ? `Connected as ${crmState.settings.cloudAccount.email}`
-                      : 'Not connected to Cloud'}
+                    {dbStatus === 'connected'
+                      ? `Connected to Prisma DB (${crmState.profile.email || cloudEmail})`
+                      : dbStatus === 'checking'
+                        ? 'Checking Prisma DB connection…'
+                        : 'Local Storage Mode (No Cloud API connected)'}
                   </p>
                   <p className="text-[12px] text-[#7c7c7c]">
-                    Workspace ID: {crmState.settings.cloudAccount.workspaceId}
+                    Workspace ID: {crmState.settings.cloudAccount.workspaceId || 'ws-local-01'}
                     {crmState.settings.cloudAccount.lastSynced
                       ? ` · Last sync ${crmState.settings.cloudAccount.lastSynced}`
                       : ''}
@@ -1554,48 +1611,86 @@ export function InfoModal({
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
-                    const stamp = formatTimestamp(crmState.settings.timezone);
-                    onUpdateCloud({
-                      signedIn: true,
-                      email: cloudEmail.trim() || crmState.profile.email || 'user@company.com',
-                      workspaceId: crmState.settings.cloudAccount.workspaceId || 'ws-local-01',
-                      lastSynced: stamp,
-                    });
-                    setCloudFeedback(`Synced to cloud at ${stamp}.`);
+                    setCloudSyncing(true);
+                    setCloudFeedback('');
+                    const targetApi = cloudApiUrl.trim();
+                    setApiBaseUrl(targetApi);
+                    void (async () => {
+                      const healthy = await checkRemoteDbHealth(targetApi);
+                      if (!healthy) {
+                        setCloudSyncing(false);
+                        setCloudFeedback(
+                          targetApi
+                            ? `Could not reach ${targetApi}/api/health. Check the URL and CORS.`
+                            : 'No Prisma API server detected on this origin. Enter a deployed API URL above.'
+                        );
+                        return;
+                      }
+                      const pushed = await pushRemoteCrmState(crmState, targetApi);
+                      setCloudSyncing(false);
+                      if (!pushed) {
+                        setCloudFeedback('API reachable, but sync requires an authenticated session.');
+                        return;
+                      }
+                      const stamp = formatTimestamp(crmState.settings.timezone);
+                      onUpdateCloud({
+                        signedIn: true,
+                        email: cloudEmail.trim() || crmState.profile.email || 'user@company.com',
+                        workspaceId: crmState.settings.cloudAccount.workspaceId || 'ws-local-01',
+                        lastSynced: stamp,
+                      });
+                      setCloudFeedback(`Synced to Prisma DB at ${stamp}.`);
+                    })();
                   }}
                   className="flex flex-col gap-2.5"
                 >
-                  <input
-                    type="email"
-                    required
-                    value={cloudEmail}
-                    onChange={(e) => setCloudEmail(e.target.value)}
-                    placeholder="you@company.com"
-                    className="h-[32px] rounded-[8px] border border-[#e2e2e2] px-3 text-[13px] text-[#171717] focus:border-[#171717] focus:outline-none"
-                  />
+                  <label className="flex flex-col gap-1 text-[12px] font-medium text-[#525252]">
+                    Sync Email
+                    <input
+                      type="email"
+                      required
+                      value={cloudEmail}
+                      onChange={(e) => setCloudEmail(e.target.value)}
+                      placeholder="you@company.com"
+                      className="h-[32px] rounded-[8px] border border-[#e2e2e2] px-3 text-[13px] text-[#171717] focus:border-[#171717] focus:outline-none"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1 text-[12px] font-medium text-[#525252]">
+                    Cloud / Prisma API URL (leave empty for same-origin /api)
+                    <input
+                      type="text"
+                      value={cloudApiUrl}
+                      onChange={(e) => setCloudApiUrl(e.target.value)}
+                      placeholder="https://your-crm.vercel.app"
+                      className="h-[32px] rounded-[8px] border border-[#e2e2e2] px-3 text-[13px] text-[#171717] focus:border-[#171717] focus:outline-none"
+                    />
+                  </label>
                   <div className="flex items-center justify-between">
-                    {crmState.settings.cloudAccount.signedIn ? (
+                    {cloudApiUrl ? (
                       <button
                         type="button"
                         onClick={() => {
-                          onUpdateCloud({
-                            ...crmState.settings.cloudAccount,
-                            signedIn: false,
-                          });
-                          setCloudFeedback('Signed out of Cloud sync.');
+                          setCloudApiUrl('');
+                          setApiBaseUrl('');
+                          setCloudFeedback('Reset API URL to same-origin /api.');
                         }}
                         className="h-[28px] rounded-[8px] border border-[#e2e2e2] px-3 text-[12px] text-[#171717] hover:bg-[#f5f5f5]"
                       >
-                        Sign out
+                        Use Same Origin
                       </button>
                     ) : (
                       <span />
                     )}
                     <button
                       type="submit"
-                      className="btn-accent h-[30px] rounded-[8px] px-3.5 text-[12px] font-medium text-white"
+                      disabled={cloudSyncing}
+                      className="btn-accent h-[30px] rounded-[8px] px-3.5 text-[12px] font-medium text-white disabled:opacity-60"
                     >
-                      {crmState.settings.cloudAccount.signedIn ? 'Sync Now' : 'Sign in & Sync'}
+                      {cloudSyncing
+                        ? 'Syncing…'
+                        : dbStatus === 'connected'
+                          ? 'Sync Now'
+                          : 'Connect & Sync'}
                     </button>
                   </div>
                 </form>
