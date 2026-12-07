@@ -43,8 +43,8 @@ export function NotificationsDrawer({
 
   return (
     <div
-      className={`shadow-notifications-drawer fixed bottom-0 top-0 z-40 flex w-[350px] flex-col border-r border-[#ededed] bg-white ${
-        sidebarCollapsed ? 'left-[56px]' : 'left-[240px]'
+      className={`shadow-notifications-drawer fixed bottom-0 left-0 top-0 z-40 flex w-full flex-col border-r border-[#ededed] bg-white sm:w-[350px] ${
+        sidebarCollapsed ? 'md:left-[56px]' : 'md:left-[240px]'
       }`}
     >
       {/* Header */}

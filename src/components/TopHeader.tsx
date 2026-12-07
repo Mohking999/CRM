@@ -3,6 +3,7 @@ import {
   Bookmark,
   Check,
   ChevronDown,
+  Menu,
   MoreHorizontal,
   Pencil,
   Plus,
@@ -25,6 +26,7 @@ interface TopHeaderProps {
   onEditLayoutClick?: () => void;
   onInstallInsightsClick?: () => void;
   onOpenDashboardSettings?: () => void;
+  onOpenMobileMenu?: () => void;
 }
 
 const PAGE_LABELS: Record<PageId, string> = {
@@ -53,6 +55,7 @@ export function TopHeader({
   onEditLayoutClick,
   onInstallInsightsClick,
   onOpenDashboardSettings,
+  onOpenMobileMenu,
 }: TopHeaderProps) {
   const [viewMenuOpen, setViewMenuOpen] = useState(false);
   const [homeMoreOpen, setHomeMoreOpen] = useState(false);
@@ -74,10 +77,22 @@ export function TopHeader({
 
   if (page === 'home') {
     return (
-      <header className="flex h-[42px] w-full shrink-0 items-center justify-between border-b border-[#ededed] px-[20px]">
-        <span className="px-[2px] py-[4px] text-[16px] font-medium leading-[21.6px] tracking-[0.24px] text-[#383838]">
-          Home
-        </span>
+      <header className="flex h-[42px] w-full shrink-0 items-center justify-between border-b border-[#ededed] px-3 md:px-[20px]">
+        <div className="flex items-center gap-1.5">
+          {onOpenMobileMenu && (
+            <button
+              type="button"
+              onClick={onOpenMobileMenu}
+              title="Open navigation"
+              className="flex size-[28px] items-center justify-center rounded-[8px] text-[#525252] hover:bg-[#f3f3f3] md:hidden"
+            >
+              <Menu className="size-4" />
+            </button>
+          )}
+          <span className="px-[2px] py-[4px] text-[16px] font-medium leading-[21.6px] tracking-[0.24px] text-[#383838]">
+            Home
+          </span>
+        </div>
         <div className="relative flex items-center gap-[8px]" ref={moreRef}>
           <button
             type="button"
@@ -145,37 +160,49 @@ export function TopHeader({
 
   if (page === 'dashboard') {
     return (
-      <header className="flex h-[42px] w-full shrink-0 items-center justify-between border-b border-[#ededed] px-[20px]">
-        <span className="px-[2px] py-[4px] text-[16px] font-medium leading-[21.6px] tracking-[0.24px] text-[#383838]">
-          Dashboard
-        </span>
-        <div className="flex items-center gap-[8px]">
+      <header className="flex h-[42px] w-full shrink-0 items-center justify-between border-b border-[#ededed] px-3 md:px-[20px]">
+        <div className="flex items-center gap-1.5">
+          {onOpenMobileMenu && (
+            <button
+              type="button"
+              onClick={onOpenMobileMenu}
+              title="Open navigation"
+              className="flex size-[28px] items-center justify-center rounded-[8px] text-[#525252] hover:bg-[#f3f3f3] md:hidden"
+            >
+              <Menu className="size-4" />
+            </button>
+          )}
+          <span className="px-[2px] py-[4px] text-[16px] font-medium leading-[21.6px] tracking-[0.24px] text-[#383838]">
+            Dashboard
+          </span>
+        </div>
+        <div className="flex items-center gap-[6px] md:gap-[8px]">
           <button
             type="button"
             onClick={onInstallInsightsClick}
-            className="flex h-[28px] items-center gap-[8px] rounded-[8px] bg-[#f3f3f3] px-[8px] text-[14px] tracking-[0.28px] text-[#171717] transition-colors hover:bg-[#e9e9e9]"
+            className="flex h-[28px] items-center gap-[6px] rounded-[8px] bg-[#f3f3f3] px-[8px] text-[13px] tracking-[0.28px] text-[#171717] transition-colors hover:bg-[#e9e9e9] md:gap-[8px] md:text-[14px]"
           >
             <img alt="" src={figmaAssets.header.installInsights} className="size-[16px]" />
-            <span>Install Insights</span>
+            <span className="hidden sm:inline">Install Insights</span>
           </button>
           <button
             type="button"
             onClick={onRefreshDashboard}
-            className="flex h-[28px] items-center gap-[8px] rounded-[8px] bg-[#f3f3f3] px-[8px] text-[14px] tracking-[0.28px] text-[#171717] transition-colors hover:bg-[#e9e9e9]"
+            className="flex h-[28px] items-center gap-[6px] rounded-[8px] bg-[#f3f3f3] px-[8px] text-[13px] tracking-[0.28px] text-[#171717] transition-colors hover:bg-[#e9e9e9] md:gap-[8px] md:text-[14px]"
           >
-            <img alt="" src={figmaAssets.header.refresh} className="h-[16px] w-[24px]" />
-            <span>Refresh</span>
+            <img alt="" src={figmaAssets.header.refresh} className="h-[16px] w-[20px] md:w-[24px]" />
+            <span className="hidden sm:inline">Refresh</span>
           </button>
           <button
             type="button"
             onClick={onEditLayoutClick}
-            className={`flex h-[28px] items-center gap-[8px] rounded-[8px] px-[8px] text-[14px] tracking-[0.28px] transition-colors ${
+            className={`flex h-[28px] items-center gap-[6px] rounded-[8px] px-[8px] text-[13px] tracking-[0.28px] transition-colors md:gap-[8px] md:text-[14px] ${
               editMode
                 ? 'btn-accent text-white'
                 : 'bg-[#f3f3f3] text-[#171717] hover:bg-[#e9e9e9]'
             }`}
           >
-            <img alt="" src={figmaAssets.header.edit} className="h-[16px] w-[24px]" />
+            <img alt="" src={figmaAssets.header.edit} className="h-[16px] w-[20px] md:w-[24px]" />
             <span>{editMode ? 'Done' : 'Edit'}</span>
           </button>
         </div>
@@ -201,9 +228,19 @@ export function TopHeader({
         : figmaAssets.toolbar.listView;
 
   return (
-    <header className="flex h-[42px] w-full shrink-0 items-center justify-between border-b border-[#ededed] px-[20px]">
-      <div className="relative flex items-center" ref={menuRef}>
-        <span className="px-[2px] py-[4px] text-[16px] font-medium leading-[21.6px] tracking-[0.24px] text-[#7c7c7c]">
+    <header className="flex h-[42px] w-full shrink-0 items-center justify-between border-b border-[#ededed] px-3 md:px-[20px]">
+      <div className="relative flex min-w-0 items-center" ref={menuRef}>
+        {onOpenMobileMenu && (
+          <button
+            type="button"
+            onClick={onOpenMobileMenu}
+            title="Open navigation"
+            className="mr-1.5 flex size-[28px] shrink-0 items-center justify-center rounded-[8px] text-[#525252] hover:bg-[#f3f3f3] md:hidden"
+          >
+            <Menu className="size-4" />
+          </button>
+        )}
+        <span className="truncate px-[2px] py-[4px] text-[15px] font-medium leading-[21.6px] tracking-[0.24px] text-[#7c7c7c] md:text-[16px]">
           {PAGE_LABELS[page]}
         </span>
         <span className="px-[2px] text-[14px] leading-[18.9px] tracking-[0.28px] text-[#999999]">

@@ -99,8 +99,8 @@ export function FlowDrawer({
   };
 
   return (
-    <aside className="flex h-full shrink-0 border-l border-[#ededed] bg-white">
-      <div className="flex h-full w-[420px] flex-col bg-white">
+    <aside className="fixed inset-0 z-40 flex h-full w-full shrink-0 border-l border-[#ededed] bg-white md:static md:inset-auto md:w-auto">
+      <div className="flex h-full w-full flex-col bg-white md:w-[420px]">
         {/* Top bar */}
         <div className="flex h-[43px] shrink-0 items-center justify-between border-b border-[#e6e6e6] px-[12px]">
           <div className="flex items-center gap-2 pl-1">
@@ -433,7 +433,7 @@ export function FlowDrawer({
 
       {/* Execution trace sub-agent thread pane */}
       {showSubAgentPane && (
-        <div className="relative flex h-full w-[300px] flex-col border-l border-[#e6e6e6] bg-[#fafafa]">
+        <div className="fixed inset-0 z-50 flex h-full w-full flex-col border-l border-[#e6e6e6] bg-[#fafafa] md:static md:w-[300px]">
           <div className="flex h-[43px] items-center justify-between border-b border-[#e6e6e6] px-3">
             <span className="text-[12px] font-semibold text-[#171717]">Execution Trace</span>
             <button

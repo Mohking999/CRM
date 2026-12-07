@@ -8,6 +8,7 @@ import {
   Palette,
   Settings,
   User as UserIcon,
+  X,
 } from 'lucide-react';
 import { figmaAssets } from '../assets/figma';
 import type { UserProfile } from '../config/appConfig';
@@ -23,6 +24,8 @@ interface SidebarProps {
   presence: UserPresence;
   canResetWorkspace?: boolean;
   collapsed: boolean;
+  mobileOpen?: boolean;
+  onCloseMobile?: () => void;
   unreadNotifications: number;
   isNotificationsOpen: boolean;
   isFlowOpen: boolean;
@@ -81,6 +84,8 @@ export function Sidebar({
   presence,
   canResetWorkspace = true,
   collapsed,
+  mobileOpen = false,
+  onCloseMobile,
   unreadNotifications,
   isNotificationsOpen,
   isFlowOpen,
@@ -148,9 +153,9 @@ export function Sidebar({
     }
   };
 
-  if (collapsed) {
+  if (collapsed && !mobileOpen) {
     return (
-      <aside className="flex h-full w-[56px] shrink-0 flex-col items-center justify-between border-r border-[#ededed] bg-[#f8f8f8] py-2 select-none">
+      <aside className="hidden h-full w-[56px] shrink-0 flex-col items-center justify-between border-r border-[#ededed] bg-[#f8f8f8] py-2 select-none md:flex">
         <div className="flex w-full flex-col items-center gap-1 px-2">
           <button
             type="button"
@@ -233,7 +238,18 @@ export function Sidebar({
   }
 
   return (
-    <aside className="flex h-full w-[240px] shrink-0 flex-col border-r border-[#ededed] bg-[#f8f8f8] p-[8px] select-none">
+    <>
+      {mobileOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/30 md:hidden"
+          onClick={onCloseMobile}
+        />
+      )}
+      <aside
+        className={`${
+          mobileOpen ? 'fixed inset-y-0 left-0 z-50 flex w-[260px]' : 'hidden'
+        } h-full shrink-0 flex-col border-r border-[#ededed] bg-[#f8f8f8] p-[8px] select-none md:static md:flex md:w-[240px]`}
+      >
       {/* Brand header + App Menu */}
       <div
         ref={appMenuRef}
@@ -263,10 +279,20 @@ export function Sidebar({
           type="button"
           onClick={onToggleCollapse}
           title="Collapse sidebar"
-          className="flex size-[24px] items-center justify-center rounded-[6px] text-[#7c7c7c] transition-colors hover:bg-[#efefef] hover:text-[#171717]"
+          className="hidden size-[24px] items-center justify-center rounded-[6px] text-[#7c7c7c] transition-colors hover:bg-[#efefef] hover:text-[#171717] md:flex"
         >
           <PanelLeft className="size-4" strokeWidth={1.75} />
         </button>
+        {mobileOpen && onCloseMobile && (
+          <button
+            type="button"
+            onClick={onCloseMobile}
+            title="Close navigation"
+            className="flex size-[26px] items-center justify-center rounded-[6px] text-[#7c7c7c] transition-colors hover:bg-[#efefef] hover:text-[#171717] md:hidden"
+          >
+            <X className="size-4" strokeWidth={1.75} />
+          </button>
+        )}
 
         {appMenuOpen && (
           <div className="shadow-menu-popover absolute left-[4px] top-[40px] z-40 w-[224px] rounded-[12px] bg-white p-[6px]">
@@ -578,5 +604,6 @@ export function Sidebar({
         )}
       </div>
     </aside>
+    </>
   );
 }

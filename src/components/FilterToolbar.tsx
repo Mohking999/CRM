@@ -86,7 +86,7 @@ export function FilterToolbar({
   return (
     <div
       ref={containerRef}
-      className="flex min-h-[68px] w-full shrink-0 flex-wrap items-center justify-between gap-[8px] px-[20px] py-[16px]"
+      className="flex min-h-[60px] w-full shrink-0 flex-wrap items-center justify-between gap-[8px] px-3 py-3 sm:min-h-[68px] sm:px-[20px] sm:py-[16px]"
     >
       {/* Left: inline filter inputs & selects */}
       <div className="flex flex-wrap items-center gap-[8px]">
@@ -197,7 +197,7 @@ export function FilterToolbar({
       </div>
 
       {/* Right: divider + Refresh, Group, Filter, Sort, Columns, More */}
-      <div className="flex items-center gap-[8px]">
+      <div className="flex flex-wrap items-center gap-[8px]">
         <div className="mr-[2px] hidden h-[25px] w-[1px] bg-[#ededed] lg:block" />
 
         <button

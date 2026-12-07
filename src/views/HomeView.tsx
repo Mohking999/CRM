@@ -120,7 +120,7 @@ export function HomeView({
 
   return (
     <div className="flex-1 overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-[40px] px-[24px] pb-[48px] pt-[36px]">
+      <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-6 px-4 pb-10 pt-5 sm:gap-[40px] sm:px-[24px] sm:pb-[48px] sm:pt-[36px]">
         {/* Greeting */}
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex flex-col gap-[8px]">

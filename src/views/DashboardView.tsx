@@ -84,7 +84,7 @@ export function DashboardView({
   return (
     <div className="flex flex-1 flex-col overflow-y-auto">
       {/* Filter bar */}
-      <div className="flex flex-wrap items-center gap-[16px] px-[20px] pb-[8px] pt-[20px]">
+      <div className="flex flex-wrap items-center gap-3 px-3 pb-[8px] pt-4 sm:gap-[16px] sm:px-[20px] sm:pt-[20px]">
         <div className="relative" ref={dateRef}>
           <button
             type="button"

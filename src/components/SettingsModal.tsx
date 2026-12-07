@@ -707,24 +707,27 @@ export function SettingsModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[rgba(0,0,0,0.27)] p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[rgba(0,0,0,0.27)] p-2 sm:p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="shadow-command-dialog relative flex h-[min(90vh,760px)] w-full max-w-[1024px] overflow-hidden rounded-[16px] bg-white">
+      <div className="shadow-command-dialog relative flex h-[min(92vh,760px)] w-full max-w-[1024px] flex-col overflow-hidden rounded-[16px] bg-white md:flex-row">
         {/* Left Settings Sidebar */}
-        <aside className="flex h-full w-[232px] shrink-0 flex-col overflow-y-auto border-r border-[#ededed] bg-[#f8f8f8] p-[4px] select-none">
+        <aside className="flex w-full shrink-0 flex-row gap-2 overflow-x-auto border-b border-[#ededed] bg-[#f8f8f8] p-[8px] select-none md:h-full md:w-[232px] md:flex-col md:gap-0 md:overflow-y-auto md:border-b-0 md:border-r md:p-[4px]">
           {NAV_GROUPS.filter(
             (group) => currentUser?.role !== 'Worker' || group.title !== 'User Management'
           ).map((group, gIdx) => (
-            <div key={group.title} className={gIdx > 0 ? 'mt-[7px]' : ''}>
-              <div className="px-[8px] py-[7px]">
+            <div
+              key={group.title}
+              className={`${gIdx > 0 ? 'md:mt-[7px]' : ''} flex shrink-0 items-center gap-1 md:block`}
+            >
+              <div className="hidden px-[8px] py-[7px] md:block">
                 <span className="text-[12px] font-medium leading-[16.2px] tracking-[0.24px] text-[#7c7c7c]">
                   {group.title}
                 </span>
               </div>
-              <div className="flex flex-col gap-[3px] px-[4px]">
+              <div className="flex flex-row gap-[4px] px-[2px] md:flex-col md:gap-[3px] md:px-[4px]">
                 {group.items.map((item) => {
                   const active = activeTab === item.id;
                   return (
@@ -736,7 +739,7 @@ export function SettingsModal({
                         setCreatingListKey(null);
                         setRunningForm(null);
                       }}
-                      className={`flex h-[28px] w-full items-center gap-[8px] rounded-[8px] pl-[8px] pr-[8px] text-left transition-colors ${
+                      className={`flex h-[28px] shrink-0 items-center gap-[8px] whitespace-nowrap rounded-[8px] pl-[8px] pr-[10px] text-left transition-colors md:w-full md:pr-[8px] ${
                         active
                           ? 'bg-white text-[#171717] shadow-nav-active'
                           : 'text-[#525252] hover:bg-[#efefef]'

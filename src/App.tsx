@@ -91,6 +91,7 @@ export function App() {
   const [groupByEntity, setGroupByEntity] = useState<Partial<Record<EntityPageId, string>>>({});
   const [activeCustomViewId, setActiveCustomViewId] = useState<string | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -845,6 +846,8 @@ export function App() {
         presence={crmState.settings.userPresence}
         canResetWorkspace={currentUser?.role !== 'Worker'}
         collapsed={sidebarCollapsed}
+        mobileOpen={mobileNavOpen}
+        onCloseMobile={() => setMobileNavOpen(false)}
         unreadNotifications={unreadCount}
         isNotificationsOpen={notificationsOpen}
         isFlowOpen={flowOpen}
@@ -852,12 +855,25 @@ export function App() {
           setActivePage(page);
           setActiveCustomViewId(null);
           setNotificationsOpen(false);
+          setMobileNavOpen(false);
         }}
         onToggleCollapse={() => setSidebarCollapsed((p) => !p)}
-        onOpenSearch={() => setSearchOpen(true)}
-        onToggleNotifications={() => setNotificationsOpen((p) => !p)}
-        onToggleFlow={() => setFlowOpen((p) => !p)}
-        onOpenSettings={(tab = 'preferences') => setSettingsModalTab(tab)}
+        onOpenSearch={() => {
+          setSearchOpen(true);
+          setMobileNavOpen(false);
+        }}
+        onToggleNotifications={() => {
+          setNotificationsOpen((p) => !p);
+          setMobileNavOpen(false);
+        }}
+        onToggleFlow={() => {
+          setFlowOpen((p) => !p);
+          setMobileNavOpen(false);
+        }}
+        onOpenSettings={(tab = 'preferences') => {
+          setSettingsModalTab(tab);
+          setMobileNavOpen(false);
+        }}
         onChangeTheme={(theme) => handleUpdateSettings((prev) => ({ ...prev, theme }))}
         onChangePresence={(userPresence) =>
           handleUpdateSettings((prev) => ({ ...prev, userPresence }))
@@ -865,11 +881,21 @@ export function App() {
         onResetWorkspace={() => {
           setCrmState((prev) => createEmptyState(prev.profile, prev.settings));
           handleClearFlowChat();
+          setMobileNavOpen(false);
         }}
         onSignOut={authState === 'authenticated' ? handleSignOut : undefined}
-        onOpenDocumentation={() => setInfoModal('documentation')}
-        onOpenAbout={() => setInfoModal('about')}
-        onOpenCloud={() => setInfoModal('cloud')}
+        onOpenDocumentation={() => {
+          setInfoModal('documentation');
+          setMobileNavOpen(false);
+        }}
+        onOpenAbout={() => {
+          setInfoModal('about');
+          setMobileNavOpen(false);
+        }}
+        onOpenCloud={() => {
+          setInfoModal('cloud');
+          setMobileNavOpen(false);
+        }}
       />
 
       <main className="flex min-w-0 flex-1 flex-col overflow-hidden bg-white">
@@ -879,6 +905,7 @@ export function App() {
           savedViews={entitySavedViews}
           activeCustomViewId={activeCustomViewId}
           editMode={activePage === 'home' ? homeEditMode : dashboardEditMode}
+          onOpenMobileMenu={() => setMobileNavOpen(true)}
           onChangeViewMode={handleChangeViewMode}
           onApplyCustomView={(view: CustomView) => {
             setActiveCustomViewId(view.id);
