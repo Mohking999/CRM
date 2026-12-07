@@ -1,4 +1,5 @@
 import type { CrmState, FlowMessage } from '../types/crm';
+import { computeWorkspaceIntelligence } from './crmIntelligence';
 
 export type AiProviderId =
   | 'openai'
@@ -112,11 +113,25 @@ export function isAiConfigReady(config: AiChatConfig): boolean {
 function buildSystemPrompt(state: CrmState): string {
   const openTasks = state.tasks.filter((t) => t.status !== 'Done').length;
   const pipelineTotal = state.deals.reduce((sum, d) => sum + d.amount, 0);
+  const intel = computeWorkspaceIntelligence(state);
+  const topOpps = intel.topOpportunities
+    .slice(0, 3)
+    .map((o) => `${o.title} (${o.tier} ${o.score})`)
+    .join(', ');
+  const topWilayas = intel.wilayaDemand
+    .slice(0, 4)
+    .map((w) => `${w.label}:${w.count}`)
+    .join(', ');
   return [
     `You are the AI Assistant for ${state.settings.brandName} CRM.`,
     `Workspace snapshot: ${state.leads.length} leads, ${state.deals.length} deals (total ${pipelineTotal} ${state.settings.currency}), ${state.contacts.length} contacts, ${state.organizations.length} organizations, ${openTasks} open tasks, ${state.callLogs.length} call logs.`,
-    `Be concise, accurate, and helpful.`,
-  ].join(' ');
+    topOpps ? `Top opportunities: ${topOpps}.` : '',
+    `Follow-up risks: ${intel.atRiskItems.length} item(s).`,
+    topWilayas ? `Wilaya demand: ${topWilayas}.` : '',
+    `Be concise, accurate, and ground recommendations in the workspace metrics above.`,
+  ]
+    .filter(Boolean)
+    .join(' ');
 }
 
 export async function sendAiChatRequest(

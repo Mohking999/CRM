@@ -21,9 +21,16 @@ model Lead {
   organization  String   @default("")
   status        String   @default("New")
   source        String   @default("Website")
-  phone         String?
-  website       String?
-  owner         String   @default("")
+  phone               String?
+  website             String?
+  wilaya              String?
+  commune             String?
+  transaction         String?
+  propertyType        String?
+  budget              String?
+  paymentMethod       String?
+  potentialProperties String?
+  owner               String   @default("")
   slaPolicyName String?
   slaStatus     String?
   createdAt     String?

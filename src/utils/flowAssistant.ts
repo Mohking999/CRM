@@ -1,4 +1,5 @@
 import { formatMoney, formatTimestamp } from '../utils/crmEngine';
+import { computeWorkspaceIntelligence } from '../utils/crmIntelligence';
 import type { CrmState, Lead, Task } from '../types/crm';
 
 export interface FlowActionResult {
@@ -74,6 +75,82 @@ export function runFlowPrompt(prompt: string, state: CrmState): FlowActionResult
         ...prev,
         leads: [newLead, ...prev.leads],
       }),
+    };
+  }
+
+  if (
+    lower.includes('opportunit') ||
+    lower.includes('best') ||
+    lower.includes('top lead') ||
+    lower.includes('priorit') ||
+    lower.includes('hot')
+  ) {
+    const intel = computeWorkspaceIntelligence(state);
+    if (intel.topOpportunities.length === 0) {
+      return {
+        reply: 'No active opportunities yet. Import or create leads and deals to rank opportunities.',
+        subAgentSteps: ['Ran opportunity scoring across 0 active records'],
+      };
+    }
+    const summary = intel.topOpportunities
+      .slice(0, 3)
+      .map((o, i) => `${i + 1}. ${o.title} (${o.tier} · ${o.score}/100 — ${o.reasons.slice(0, 2).join(', ')})`)
+      .join(' | ');
+    return {
+      reply: `Top opportunities right now: ${summary}`,
+      subAgentSteps: [
+        `Scored ${state.leads.length} leads and ${state.deals.length} deals`,
+        `Ranked top ${intel.topOpportunities.length} opportunities by budget, intent & reachability`,
+      ],
+    };
+  }
+
+  if (
+    lower.includes('risk') ||
+    lower.includes('risque') ||
+    lower.includes('relance') ||
+    lower.includes('follow') ||
+    lower.includes('cold')
+  ) {
+    const intel = computeWorkspaceIntelligence(state);
+    if (intel.atRiskItems.length === 0) {
+      return {
+        reply: 'No follow-up risk detected — all active leads and deals have recent outreach.',
+        subAgentSteps: ['Checked call logs, notes, and SLA status across active records'],
+      };
+    }
+    const summary = intel.atRiskItems
+      .slice(0, 3)
+      .map((r) => `• ${r.title}: ${r.reason}`)
+      .join(' ');
+    return {
+      reply: `${intel.atRiskItems.length} item(s) need follow-up: ${summary}`,
+      subAgentSteps: [
+        `Scanned outreach history (calls & WhatsApp notes) for ${state.leads.length} leads`,
+        `Flagged ${intel.atRiskItems.length} at-risk record(s)`,
+      ],
+    };
+  }
+
+  if (
+    lower.includes('market') ||
+    lower.includes('marché') ||
+    lower.includes('marche') ||
+    lower.includes('wilaya') ||
+    lower.includes('trend') ||
+    lower.includes('achat') ||
+    lower.includes('location')
+  ) {
+    const intel = computeWorkspaceIntelligence(state);
+    const wilayas =
+      intel.wilayaDemand.map((w) => `${w.label} (${w.count})`).join(', ') || 'No regional data yet';
+    const tx =
+      intel.transactionSplit.map((t) => `${t.label}: ${t.count}`).join(' · ') || 'No transaction tags';
+    return {
+      reply: `Market demand — Wilayas: ${wilayas}. Transactions: ${tx}.`,
+      subAgentSteps: [
+        `Aggregated Wilaya and transaction demand across ${state.leads.length} leads`,
+      ],
     };
   }
 

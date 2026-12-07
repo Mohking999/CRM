@@ -158,6 +158,13 @@ export function CreateRecordModal({
         source: (form.source as Lead['source']) || 'Website',
         phone: form.phone?.trim() || '',
         website: form.website?.trim() || '',
+        wilaya: form.wilaya?.trim() || '',
+        commune: form.commune?.trim() || '',
+        transaction: form.transaction?.trim() || '',
+        propertyType: form.propertyType?.trim() || '',
+        budget: form.budget?.trim() || '',
+        paymentMethod: form.paymentMethod?.trim() || '',
+        potentialProperties: form.potentialProperties?.trim() || '',
         owner: form.owner?.trim() || profile.name,
         createdAt,
         lastModified,
@@ -327,6 +334,46 @@ export function CreateRecordModal({
                   onChange={(v) => setField('owner', v)}
                 />
               </div>
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                <FieldInput
+                  label="Wilaya"
+                  value={form.wilaya ?? ''}
+                  onChange={(v) => setField('wilaya', v)}
+                  placeholder="e.g. Alger"
+                />
+                <FieldInput
+                  label="Commune"
+                  value={form.commune ?? ''}
+                  onChange={(v) => setField('commune', v)}
+                  placeholder="e.g. Dely Ibrahim"
+                />
+                <FieldSelect
+                  label="Transaction"
+                  value={form.transaction ?? ''}
+                  options={['', 'achat', 'location']}
+                  onChange={(v) => setField('transaction', v)}
+                />
+              </div>
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                <FieldInput
+                  label="Property Type"
+                  value={form.propertyType ?? ''}
+                  onChange={(v) => setField('propertyType', v)}
+                  placeholder="Villa, Appartements"
+                />
+                <FieldInput
+                  label="Budget (DA)"
+                  value={form.budget ?? ''}
+                  onChange={(v) => setField('budget', v)}
+                  placeholder="e.g. 0 à 4 Md"
+                />
+                <FieldInput
+                  label="Payment"
+                  value={form.paymentMethod ?? ''}
+                  onChange={(v) => setField('paymentMethod', v)}
+                  placeholder="normal / banque"
+                />
+              </div>
             </>
           )}
 
@@ -380,6 +427,46 @@ export function CreateRecordModal({
                   value={form.owner ?? profile.name}
                   options={teamOptions}
                   onChange={(v) => setField('owner', v)}
+                />
+              </div>
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                <FieldInput
+                  label="Wilaya"
+                  value={form.wilaya ?? ''}
+                  onChange={(v) => setField('wilaya', v)}
+                  placeholder="e.g. Alger"
+                />
+                <FieldInput
+                  label="Commune"
+                  value={form.commune ?? ''}
+                  onChange={(v) => setField('commune', v)}
+                  placeholder="e.g. Dely Ibrahim"
+                />
+                <FieldSelect
+                  label="Transaction"
+                  value={form.transaction ?? ''}
+                  options={['', 'achat', 'location']}
+                  onChange={(v) => setField('transaction', v)}
+                />
+              </div>
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                <FieldInput
+                  label="Property Type"
+                  value={form.propertyType ?? ''}
+                  onChange={(v) => setField('propertyType', v)}
+                  placeholder="Villa, Appartements"
+                />
+                <FieldInput
+                  label="Budget (DA)"
+                  value={form.budget ?? ''}
+                  onChange={(v) => setField('budget', v)}
+                  placeholder="e.g. 0 à 4 Md"
+                />
+                <FieldInput
+                  label="Payment"
+                  value={form.paymentMethod ?? ''}
+                  onChange={(v) => setField('paymentMethod', v)}
+                  placeholder="normal / banque"
                 />
               </div>
             </>
@@ -801,6 +888,13 @@ export function RecordDetailModal({
     'designation',
     'address',
     'industry',
+    'wilaya',
+    'commune',
+    'transaction',
+    'propertyType',
+    'budget',
+    'paymentMethod',
+    'potentialProperties',
   ]);
 
   return (
@@ -1407,6 +1501,13 @@ export function InfoModal({
             source: (row.source as Lead['source']) || 'Website',
             phone,
             website: row.website || '',
+            wilaya: row.wilayas || row.wilaya || '',
+            commune: row.commune || '',
+            transaction: row.transaction || '',
+            propertyType: row.types || row.propertytype || '',
+            budget: row['budget (da)'] || row.budget || '',
+            paymentMethod: row.paiement || row.paymentmethod || '',
+            potentialProperties: row['biens potentiels'] || '',
             owner: crmState.profile.name,
             createdAt: nowIso,
             lastModified: row['date création'] || row['date creation'] || stamp,

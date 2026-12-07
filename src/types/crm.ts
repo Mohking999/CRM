@@ -196,6 +196,13 @@ export interface Lead {
   source: 'Website' | 'Referral' | 'LinkedIn' | 'Cold Call' | 'Campaign';
   phone?: string;
   website?: string;
+  wilaya?: string;
+  commune?: string;
+  transaction?: string;
+  propertyType?: string;
+  budget?: string;
+  paymentMethod?: string;
+  potentialProperties?: string;
   owner: string;
   slaPolicyName?: string;
   slaStatus?: 'On Track' | 'Breached';

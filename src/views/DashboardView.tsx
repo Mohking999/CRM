@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Calendar, ChevronDown, X } from 'lucide-react';
 import type { CrmState, DashboardDateRange, PageId } from '../types/crm';
 import { formatMoney, isWithinDateRange } from '../utils/crmEngine';
+import { computeWorkspaceIntelligence } from '../utils/crmIntelligence';
 
 interface DashboardViewProps {
   crmState: CrmState;
@@ -80,6 +81,8 @@ export function DashboardView({
   const userCandidates = crmState.settings.users.filter((u) =>
     u.name.toLowerCase().includes(userSearch.toLowerCase())
   );
+
+  const intelligence = computeWorkspaceIntelligence(crmState);
 
   return (
     <div className="flex flex-1 flex-col overflow-y-auto">
@@ -318,6 +321,79 @@ export function DashboardView({
                 </div>
               </div>
             )}
+
+            <div className="grid grid-cols-1 gap-[16px] lg:grid-cols-3">
+              <div className="rounded-[8px] border border-[#ededed] bg-white p-4">
+                <div className="mb-2 flex items-center justify-between">
+                  <h3 className="text-[14px] font-semibold text-[#171717]">Top Opportunities</h3>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('leads')}
+                    className="text-[12px] text-[#7c7c7c] hover:text-[#171717]"
+                  >
+                    View leads
+                  </button>
+                </div>
+                {intelligence.topOpportunities.length === 0 ? (
+                  <p className="text-[12px] text-[#7c7c7c]">No active opportunities ranked yet.</p>
+                ) : (
+                  <div className="flex flex-col gap-1.5">
+                    {intelligence.topOpportunities.slice(0, 4).map((opp) => (
+                      <div key={opp.id} className="flex items-center justify-between text-[12px]">
+                        <span className="truncate pr-2 font-medium text-[#171717]">
+                          {opp.title}
+                        </span>
+                        <span className="shrink-0 text-[#525252]">
+                          {opp.tier} · {opp.score}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-[8px] border border-[#ededed] bg-white p-4">
+                <div className="mb-2 flex items-center justify-between">
+                  <h3 className="text-[14px] font-semibold text-[#171717]">Follow-Up Risks</h3>
+                  <span className="text-[12px] text-[#dc2626]">
+                    {intelligence.atRiskItems.length} alert(s)
+                  </span>
+                </div>
+                {intelligence.atRiskItems.length === 0 ? (
+                  <p className="text-[12px] text-[#7c7c7c]">No stale or at-risk leads.</p>
+                ) : (
+                  <div className="flex flex-col gap-1.5">
+                    {intelligence.atRiskItems.slice(0, 4).map((r) => (
+                      <div key={r.id} className="flex items-center justify-between text-[12px]">
+                        <span className="truncate pr-2 font-medium text-[#171717]">{r.title}</span>
+                        <span className="shrink-0 text-[#991b1b]">{r.severity}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-[8px] border border-[#ededed] bg-white p-4">
+                <div className="mb-2 flex items-center justify-between">
+                  <h3 className="text-[14px] font-semibold text-[#171717]">Wilaya Demand</h3>
+                  <span className="text-[12px] text-[#7c7c7c]">
+                    {intelligence.transactionSplit.map((t) => `${t.label}: ${t.count}`).join(' · ')}
+                  </span>
+                </div>
+                {intelligence.wilayaDemand.length === 0 ? (
+                  <p className="text-[12px] text-[#7c7c7c]">No regional data yet.</p>
+                ) : (
+                  <div className="flex flex-col gap-1.5">
+                    {intelligence.wilayaDemand.slice(0, 4).map((w) => (
+                      <div key={w.label} className="flex items-center justify-between text-[12px]">
+                        <span className="font-medium text-[#171717]">{w.label}</span>
+                        <span className="text-[#525252]">{w.count} lead(s)</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
 
             {!insightsInstalled && (
               <div className="flex items-center justify-between rounded-[8px] border border-[#ededed] bg-[#fafafa] px-4 py-3 text-[13px]">

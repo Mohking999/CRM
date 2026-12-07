@@ -145,23 +145,26 @@ export function scoreLeadOpportunity(lead: Lead): {
   let score = 20;
   const reasons: string[] = [];
   const org = (lead.organization ?? '').toLowerCase();
+  const budgetText = (lead.budget ?? org).toLowerCase();
+  const txText = (lead.transaction ?? org).toLowerCase();
+  const biensText = (lead.potentialProperties ?? org).toLowerCase();
 
   if (lead.phone?.trim()) {
     score += 20;
     reasons.push('Phone / WhatsApp reachable');
   }
-  if (org.includes('md')) {
+  if (budgetText.includes('md')) {
     score += 25;
     reasons.push('High budget (Md DA)');
-  } else if (/\b\d+\s*m\b/i.test(org)) {
+  } else if (/\b\d+\s*m\b/i.test(budgetText)) {
     score += 15;
     reasons.push('Mid budget (M DA)');
   }
-  if (org.includes('achat')) {
+  if (txText.includes('achat')) {
     score += 10;
     reasons.push('Purchase intent (Achat)');
   }
-  if (org.includes('biens') && !org.includes('aucun bien')) {
+  if (biensText.includes('biens') && !biensText.includes('aucun bien')) {
     score += 15;
     reasons.push('Matching properties available');
   }
@@ -268,7 +271,7 @@ export function computeWorkspaceIntelligence(state: CrmState): WorkspaceIntellig
   const txCounts = new Map<string, number>();
 
   for (const lead of state.leads) {
-    const text = `${lead.organization ?? ''} ${lead.website ?? ''}`;
+    const text = `${lead.wilaya ?? ''} ${lead.transaction ?? ''} ${lead.organization ?? ''} ${lead.website ?? ''}`;
     for (const w of KNOWN_WILAYAS) {
       if (text.toLowerCase().includes(w.toLowerCase())) {
         const canonical = w === 'Boumerdes' ? 'Boumerdès' : w === 'Bejaia' ? 'Béjaïa' : w === 'Setif' ? 'Sétif' : w;
