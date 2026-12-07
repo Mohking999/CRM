@@ -272,7 +272,7 @@ export function CreateRecordModal({
                 onChange={(v) => setField('fullName', v)}
                 placeholder="e.g. Amira Benali"
               />
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <FieldInput
                   label="Email"
                   type="email"
@@ -287,7 +287,7 @@ export function CreateRecordModal({
                   placeholder="Atlas Cloud"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <FieldInput
                   label="Phone"
                   value={form.phone ?? ''}
@@ -301,7 +301,7 @@ export function CreateRecordModal({
                   placeholder="https://company.com"
                 />
               </div>
-              <div className="grid grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                 <FieldSelect
                   label="Status"
                   value={form.status ?? 'New'}
@@ -333,7 +333,7 @@ export function CreateRecordModal({
                 onChange={(v) => setField('title', v)}
                 placeholder="e.g. Enterprise Annual License"
               />
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <FieldInput
                   label="Organization"
                   value={form.organization ?? ''}
@@ -347,7 +347,7 @@ export function CreateRecordModal({
                   onChange={(v) => setField('status', v)}
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <FieldInput
                   label={`Amount (${settings.currency})`}
                   type="number"
@@ -361,7 +361,7 @@ export function CreateRecordModal({
                   onChange={(v) => setField('probability', v)}
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <FieldInput
                   label="Primary email"
                   type="email"
@@ -396,7 +396,7 @@ export function CreateRecordModal({
                   placeholder="Full name"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <FieldInput
                   label="Email Address"
                   type="email"
@@ -411,7 +411,7 @@ export function CreateRecordModal({
                   placeholder="+213 555 0100"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <FieldInput
                   label="Organization"
                   value={form.organization ?? ''}
@@ -425,7 +425,7 @@ export function CreateRecordModal({
                   placeholder="Job title"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <FieldSelect
                   label="Status"
                   value={form.status ?? 'Active'}
@@ -451,7 +451,7 @@ export function CreateRecordModal({
                 onChange={(v) => setField('name', v)}
                 placeholder="e.g. Atlas Cloud"
               />
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <FieldSelect
                   label="No. of Employees"
                   value={form.employees ?? '11-50'}
@@ -465,7 +465,7 @@ export function CreateRecordModal({
                   onChange={(v) => setField('territory', v)}
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <FieldInput
                   label="Industry"
                   value={form.industry ?? ''}
@@ -519,7 +519,7 @@ export function CreateRecordModal({
                 onChange={(v) => setField('title', v)}
                 placeholder="e.g. Follow-up call"
               />
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <FieldSelect
                   label="Priority"
                   value={form.priority ?? 'Medium'}
@@ -533,7 +533,7 @@ export function CreateRecordModal({
                   onChange={(v) => setField('status', v)}
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <FieldSelect
                   label="Assigned To"
                   value={form.assignedTo ?? profile.name}
@@ -559,7 +559,7 @@ export function CreateRecordModal({
                 onChange={(v) => setField('subject', v)}
                 placeholder="e.g. Discovery call"
               />
-              <div className="grid grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                 <FieldSelect
                   label="Telephony Medium"
                   value={form.telephonyMedium ?? 'Twilio'}
@@ -579,7 +579,7 @@ export function CreateRecordModal({
                   onChange={(v) => setField('status', v)}
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <FieldInput
                   label="From Number"
                   value={form.fromNumber ?? ''}
@@ -593,7 +593,7 @@ export function CreateRecordModal({
                   placeholder="+213 555 0142"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <FieldInput
                   label="Duration"
                   value={form.duration ?? '05m 00s'}

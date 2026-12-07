@@ -834,7 +834,7 @@ export function App() {
   return (
     <div
       data-db-status={dbStatus}
-      className="flex h-screen w-screen overflow-hidden bg-white text-[#171717]"
+      className="flex h-dvh w-full overflow-hidden bg-white text-[#171717]"
     >
       <Sidebar
         activePage={activePage}
