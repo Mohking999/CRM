@@ -186,12 +186,12 @@ export function Sidebar({
             <button
               type="button"
               onClick={onToggleFlow}
-              title="Flow (Ctrl + I)"
+              title="AI Assistant (Ctrl + I)"
               className={`flex h-[28px] w-full items-center justify-center rounded-[8px] transition-colors ${
                 isFlowOpen ? 'bg-white shadow-nav-active' : 'hover:bg-[#efefef]'
               }`}
             >
-              <img alt="Flow" src={figmaAssets.nav.flow} className="size-4" />
+              <img alt="AI Assistant" src={figmaAssets.nav.flow} className="size-4" />
             </button>
           </div>
 
@@ -386,7 +386,7 @@ export function Sidebar({
           >
             <img alt="" src={figmaAssets.nav.flow} className="size-[16px] shrink-0" />
             <span className="ml-[8px] flex-1 truncate text-[13px] leading-[14.95px] tracking-[0.26px]">
-              Flow
+              AI Assistant
             </span>
             <span className="inline-flex h-[22px] items-center gap-[2px] rounded-[4px] bg-[#f3f3f3] px-[6px] text-[11px] uppercase tracking-[0.26px] text-[#7c7c7c]">
               <span>Ctrl</span>

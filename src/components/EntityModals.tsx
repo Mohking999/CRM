@@ -1405,7 +1405,7 @@ export function InfoModal({
                 between views.
               </p>
               <p>
-                • Use <strong>Ctrl + I</strong> to open the Flow AI assistant drawer.
+                • Use <strong>Ctrl + I</strong> to open the AI Assistant drawer.
               </p>
               <p>
                 • Click any row or card to <strong>Convert</strong>, <strong>Enrich</strong>,{' '}

@@ -212,7 +212,7 @@ export function HomeView({
               </button>
               <button
                 type="submit"
-                title="Send to Flow"
+                title="Send to AI Assistant"
                 className={`flex size-[28px] shrink-0 items-center justify-center rounded-[8px] transition-colors ${
                   flowQuery.trim()
                     ? 'btn-accent text-white'
@@ -237,7 +237,7 @@ export function HomeView({
                         m.content.toLowerCase().includes(chatFilter.toLowerCase())
                     ).length === 0 ? (
                       <p className="py-3 text-center text-[12px] text-[#7c7c7c]">
-                        No previous Flow chats yet.
+                        No previous AI chats yet.
                       </p>
                     ) : (
                       flowMessages

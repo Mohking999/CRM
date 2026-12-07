@@ -104,7 +104,7 @@ export function FlowDrawer({
         {/* Top bar */}
         <div className="flex h-[43px] shrink-0 items-center justify-between border-b border-[#e6e6e6] px-[12px]">
           <div className="flex items-center gap-2 pl-1">
-            <span className="text-[13px] font-medium text-[#171717]">Flow</span>
+            <span className="text-[13px] font-medium text-[#171717]">AI Assistant</span>
             {modelConnected && (
               <span
                 title={`${AI_PROVIDER_PRESETS[aiConfig.provider].label} · ${aiConfig.model}`}
@@ -164,7 +164,7 @@ export function FlowDrawer({
             <button
               type="button"
               onClick={onClose}
-              title="Close Flow"
+              title="Close AI Assistant"
               className="flex size-[28px] items-center justify-center rounded-[8px] text-[#171717] transition-colors hover:bg-[#f3f3f3]"
             >
               <X className="size-[16px]" strokeWidth={1.75} />
@@ -292,12 +292,12 @@ export function FlowDrawer({
         {/* Consent prompt */}
         {!showingProviderPanel && consentStatus === 'pending' && (
           <div className="flex flex-1 flex-col items-center px-[20px] pt-[124px] text-center">
-            <img alt="Flow" src={figmaAssets.flow.logo} className="size-[28px]" />
+            <img alt="AI Assistant" src={figmaAssets.flow.logo} className="size-[28px]" />
             <h2 className="mt-[16px] text-[18px] font-semibold leading-[24.3px] tracking-[0.18px] text-[#0f0f0f]">
               Hello, {profile.shortName}
             </h2>
             <p className="mt-[6px] max-w-[360px] text-[14px] leading-[21px] tracking-[0.28px] text-[#525252]">
-              Flow runs CRM queries locally or connects to your own AI model API key. See the{' '}
+              AI Assistant runs CRM queries locally or connects to your own AI model API key. See the{' '}
               <button
                 type="button"
                 onClick={() => setShowProcessors((prev) => !prev)}
@@ -342,9 +342,9 @@ export function FlowDrawer({
             <div ref={scrollRef} className="flex-1 overflow-y-auto px-[20px] py-[16px]">
               {messages.length === 0 ? (
                 <div className="flex h-full flex-col items-center justify-center text-center">
-                  <img alt="Flow" src={figmaAssets.flow.logo} className="size-[28px]" />
+                  <img alt="AI Assistant" src={figmaAssets.flow.logo} className="size-[28px]" />
                   <h3 className="mt-3 text-[16px] font-semibold text-[#0f0f0f]">
-                    Ask Flow anything or run CRM actions
+                    Ask AI Assistant anything or run CRM actions
                   </h3>
                   <p className="mt-1 max-w-[320px] text-[13px] text-[#525252]">
                     {modelConnected
@@ -414,7 +414,7 @@ export function FlowDrawer({
                   placeholder={
                     modelConnected
                       ? `Ask ${aiConfig.model} or run a CRM command...`
-                      : 'Ask Flow or run a command (e.g. create task...)...'
+                      : 'Ask AI Assistant or run a command (e.g. create task...)...'
                   }
                   className="flex-1 resize-none bg-transparent text-[13px] text-[#171717] placeholder:text-[#999999] focus:outline-none"
                 />
@@ -447,7 +447,7 @@ export function FlowDrawer({
           <div className="flex-1 overflow-y-auto p-3">
             {subAgentLogs.length === 0 ? (
               <p className="pt-8 text-center text-[12px] text-[#999999]">
-                Flow tool calls and rule executions appear here.
+                AI Assistant tool calls and rule executions appear here.
               </p>
             ) : (
               <div className="flex flex-col gap-2">

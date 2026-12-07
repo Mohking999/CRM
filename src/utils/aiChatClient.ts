@@ -113,7 +113,7 @@ function buildSystemPrompt(state: CrmState): string {
   const openTasks = state.tasks.filter((t) => t.status !== 'Done').length;
   const pipelineTotal = state.deals.reduce((sum, d) => sum + d.amount, 0);
   return [
-    `You are Flow, the AI assistant for ${state.settings.brandName} CRM.`,
+    `You are the AI Assistant for ${state.settings.brandName} CRM.`,
     `Workspace snapshot: ${state.leads.length} leads, ${state.deals.length} deals (total ${pipelineTotal} ${state.settings.currency}), ${state.contacts.length} contacts, ${state.organizations.length} organizations, ${openTasks} open tasks, ${state.callLogs.length} call logs.`,
     `Be concise, accurate, and helpful.`,
   ].join(' ');
