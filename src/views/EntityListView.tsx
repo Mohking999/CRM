@@ -88,7 +88,7 @@ const FILTER_CONFIGS: Record<EntityPageId, FilterFieldConfig[]> = {
       key: 'territory',
       label: 'Territory',
       kind: 'select',
-      options: ['North America', 'Europe', 'MENA', 'APAC', 'LATAM'],
+      options: ['Algeria', 'North America', 'Europe', 'MENA', 'APAC', 'LATAM'],
     },
     {
       key: 'industry',

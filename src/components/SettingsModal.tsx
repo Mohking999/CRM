@@ -36,11 +36,20 @@ import type {
 interface SettingsModalProps {
   initialTab?: SettingsTabId;
   crmState: CrmState;
+  currentUser?: TeamUser | null;
   onClose: () => void;
   onUpdateProfile: (profile: UserProfile) => void;
   onUpdateSettings: (updater: (prev: CrmSettings) => CrmSettings) => void;
   onRestoreWorkspace: (state: CrmState) => void;
   onClearWorkspace: () => void;
+  onCreateUser?: (input: {
+    name: string;
+    email: string;
+    password: string;
+    role: TeamUser['role'];
+  }) => Promise<TeamUser>;
+  onUpdateUserRole?: (id: string, role: TeamUser['role']) => Promise<void>;
+  onDeleteUser?: (id: string) => Promise<void>;
   onSyncLeadSource: (source: SimpleSettingEntry) => void;
   onSubmitWebForm: (
     form: SimpleSettingEntry,
@@ -138,11 +147,15 @@ type CollectionKey =
 export function SettingsModal({
   initialTab = 'preferences',
   crmState,
+  currentUser = null,
   onClose,
   onUpdateProfile,
   onUpdateSettings,
   onRestoreWorkspace,
   onClearWorkspace,
+  onCreateUser,
+  onUpdateUserRole,
+  onDeleteUser,
   onSyncLeadSource,
   onSubmitWebForm,
   onRunWorkflowTest,
@@ -174,7 +187,8 @@ export function SettingsModal({
   // Team / Invite User & Dashboard drafts
   const [inviteName, setInviteName] = useState('');
   const [inviteEmail, setInviteEmail] = useState('');
-  const [inviteRole, setInviteRole] = useState<TeamUser['role']>('Sales User');
+  const [invitePassword, setInvitePassword] = useState('');
+  const [inviteRole, setInviteRole] = useState<TeamUser['role']>('Worker');
   const [newDashName, setNewDashName] = useState('');
 
   // Generic collection creation / editing state + structured fields
@@ -695,7 +709,9 @@ export function SettingsModal({
       <div className="shadow-command-dialog relative flex h-[min(90vh,760px)] w-full max-w-[1024px] overflow-hidden rounded-[16px] bg-white">
         {/* Left Settings Sidebar */}
         <aside className="flex h-full w-[232px] shrink-0 flex-col overflow-y-auto border-r border-[#ededed] bg-[#f8f8f8] p-[4px] select-none">
-          {NAV_GROUPS.map((group, gIdx) => (
+          {NAV_GROUPS.filter(
+            (group) => currentUser?.role !== 'Worker' || group.title !== 'User Management'
+          ).map((group, gIdx) => (
             <div key={group.title} className={gIdx > 0 ? 'mt-[7px]' : ''}>
               <div className="px-[8px] py-[7px]">
                 <span className="text-[12px] font-medium leading-[16.2px] tracking-[0.24px] text-[#7c7c7c]">
@@ -919,8 +935,8 @@ export function SettingsModal({
                       className="h-[28px] w-[160px] rounded-[8px] border border-[#f3f3f3] bg-[#f3f3f3] px-2.5 text-[13px] text-[#171717] focus:outline-none"
                     >
                       {[
-                        'UTC',
                         'Africa/Algiers',
+                        'UTC',
                         'America/New_York',
                         'Europe/London',
                         'Europe/Paris',
@@ -962,7 +978,9 @@ export function SettingsModal({
                   onUpdateSettings((prev) => ({
                     ...prev,
                     users: prev.users.map((u) =>
-                      u.id === 'user-owner' ? { ...u, name: cleanName, email: cleanEmail } : u
+                      u.id === (currentUser?.id ?? 'user-owner')
+                        ? { ...u, name: cleanName, email: cleanEmail }
+                        : u
                     ),
                   }));
                   flashBanner('Profile updated.');
@@ -1007,26 +1025,30 @@ export function SettingsModal({
                     <Download className="size-3.5" />
                     <span>Export JSON</span>
                   </button>
-                  <label className="flex h-[30px] cursor-pointer items-center gap-1.5 rounded-[8px] bg-[#f3f3f3] px-3 text-[13px] font-medium text-[#171717] hover:bg-[#e8e8e8]">
-                    <Upload className="size-3.5" />
-                    <span>Restore JSON</span>
-                    <input
-                      type="file"
-                      accept=".json"
-                      onChange={(e) => void handleRestoreJson(e.target.files?.[0])}
-                      className="sr-only"
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClearWorkspace();
-                      flashBanner('Workspace cleared to empty state.');
-                    }}
-                    className="btn-accent h-[30px] rounded-[8px] px-3 text-[13px] font-medium text-white"
-                  >
-                    Clear All Data
-                  </button>
+                  {currentUser?.role !== 'Worker' && (
+                    <>
+                      <label className="flex h-[30px] cursor-pointer items-center gap-1.5 rounded-[8px] bg-[#f3f3f3] px-3 text-[13px] font-medium text-[#171717] hover:bg-[#e8e8e8]">
+                        <Upload className="size-3.5" />
+                        <span>Restore JSON</span>
+                        <input
+                          type="file"
+                          accept=".json"
+                          onChange={(e) => void handleRestoreJson(e.target.files?.[0])}
+                          className="sr-only"
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClearWorkspace();
+                          flashBanner('Workspace cleared to empty state.');
+                        }}
+                        className="btn-accent h-[30px] rounded-[8px] px-3 text-[13px] font-medium text-white"
+                      >
+                        Clear All Data
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
             </div>
@@ -2540,32 +2562,51 @@ export function SettingsModal({
                         <div className="flex items-center gap-2">
                           <select
                             value={u.role}
-                            onChange={(e) =>
-                              onUpdateSettings((prev) => ({
-                                ...prev,
-                                users: prev.users.map((x) =>
-                                  x.id === u.id
-                                    ? { ...x, role: e.target.value as TeamUser['role'] }
-                                    : x
-                                ),
-                              }))
-                            }
-                            className="h-[28px] rounded-[6px] border border-[#e2e2e2] bg-[#fafafa] px-2 text-[12px] text-[#171717]"
-                          >
-                            <option value="Admin">Admin</option>
-                            <option value="Sales Manager">Sales Manager</option>
-                            <option value="Sales User">Sales User</option>
-                            <option value="Sales Rep">Sales Rep</option>
-                          </select>
-                          {u.id !== 'user-owner' && (
-                            <button
-                              type="button"
-                              onClick={() =>
+                            disabled={u.id === currentUser?.id}
+                            onChange={(e) => {
+                              const nextRole = e.target.value as TeamUser['role'];
+                              if (onUpdateUserRole) {
+                                void onUpdateUserRole(u.id, nextRole).then(
+                                  () => flashBanner(`Updated ${u.name}'s role to ${nextRole}.`),
+                                  (err) =>
+                                    flashBanner(
+                                      err instanceof Error ? err.message : 'Failed to update role.'
+                                    )
+                                );
+                              } else {
                                 onUpdateSettings((prev) => ({
                                   ...prev,
-                                  users: prev.users.filter((x) => x.id !== u.id),
-                                }))
+                                  users: prev.users.map((x) =>
+                                    x.id === u.id ? { ...x, role: nextRole } : x
+                                  ),
+                                }));
                               }
+                            }}
+                            className="h-[28px] rounded-[6px] border border-[#e2e2e2] bg-[#fafafa] px-2 text-[12px] text-[#171717] disabled:opacity-60"
+                          >
+                            <option value="Worker">Worker</option>
+                            <option value="Admin">Admin</option>
+                            <option value="Super Admin">Super Admin</option>
+                          </select>
+                          {u.id !== (currentUser?.id ?? 'user-owner') && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (onDeleteUser) {
+                                  void onDeleteUser(u.id).then(
+                                    () => flashBanner(`Removed ${u.name}.`),
+                                    (err) =>
+                                      flashBanner(
+                                        err instanceof Error ? err.message : 'Failed to remove user.'
+                                      )
+                                  );
+                                } else {
+                                  onUpdateSettings((prev) => ({
+                                    ...prev,
+                                    users: prev.users.filter((x) => x.id !== u.id),
+                                  }));
+                                }
+                              }}
                               className="rounded p-1 text-[#7c7c7c] hover:bg-[#f3f3f3] hover:text-[#171717]"
                             >
                               <Trash2 className="size-3.5" />
@@ -2581,6 +2622,32 @@ export function SettingsModal({
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
+                      if (onCreateUser) {
+                        const cleanEmail = inviteEmail.trim();
+                        const cleanName = inviteName.trim() || cleanEmail.split('@')[0] || 'Teammate';
+                        if (!cleanEmail || invitePassword.length < 6) {
+                          flashBanner('Email and a password (6+ characters) are required.');
+                          return;
+                        }
+                        void onCreateUser({
+                          name: cleanName,
+                          email: cleanEmail,
+                          password: invitePassword,
+                          role: inviteRole,
+                        }).then(
+                          () => {
+                            setInviteName('');
+                            setInviteEmail('');
+                            setInvitePassword('');
+                            flashBanner(`Created user ${cleanName} as ${inviteRole}.`);
+                          },
+                          (err) =>
+                            flashBanner(
+                              err instanceof Error ? err.message : 'Failed to create user.'
+                            )
+                        );
+                        return;
+                      }
                       const emails = inviteEmail
                         .split(',')
                         .map((s) => s.trim())
@@ -2608,38 +2675,47 @@ export function SettingsModal({
                     className="flex flex-col gap-3 rounded-[10px] border border-[#ededed] bg-[#fafafa] p-4"
                   >
                     <label className="flex flex-col gap-1 text-[13px] font-medium text-[#171717]">
-                      Invite By Email
-                      <textarea
-                        rows={2}
+                      {onCreateUser ? 'User Email' : 'Invite By Email'}
+                      <input
+                        type={onCreateUser ? 'email' : 'text'}
                         required
                         value={inviteEmail}
                         onChange={(e) => setInviteEmail(e.target.value)}
-                        placeholder="user1@company.com, user2@company.com"
-                        className="rounded-[8px] border border-[#e2e2e2] bg-white p-2.5 text-[13px] font-normal"
+                        placeholder={onCreateUser ? 'user@company.dz' : 'user1@company.com, user2@company.com'}
+                        className="h-[32px] rounded-[8px] border border-[#e2e2e2] bg-white px-3 text-[13px] font-normal"
                       />
-                      <span className="text-[11px] font-normal text-[#7c7c7c]">
-                        You can invite multiple users by comma separating their email addresses
-                      </span>
                     </label>
                     <input
                       type="text"
                       value={inviteName}
                       onChange={(e) => setInviteName(e.target.value)}
-                      placeholder="Optional display name (single invite)"
+                      placeholder={onCreateUser ? 'Full name' : 'Optional display name (single invite)'}
                       className="h-[32px] rounded-[8px] border border-[#e2e2e2] bg-white px-3 text-[13px]"
                     />
+                    {onCreateUser && (
+                      <input
+                        type="password"
+                        required
+                        minLength={6}
+                        value={invitePassword}
+                        onChange={(e) => setInvitePassword(e.target.value)}
+                        placeholder="Password (min 6 characters)"
+                        className="h-[32px] rounded-[8px] border border-[#e2e2e2] bg-white px-3 text-[13px]"
+                      />
+                    )}
                     <div className="flex items-center justify-between gap-2">
                       <label className="flex items-center gap-2 text-[13px] text-[#171717]">
-                        <span>Invite As</span>
+                        <span>Role</span>
                         <select
                           value={inviteRole}
                           onChange={(e) => setInviteRole(e.target.value as TeamUser['role'])}
                           className="h-[32px] rounded-[8px] border border-[#e2e2e2] bg-white px-2.5 text-[13px]"
                         >
-                          <option value="Sales User">Sales User</option>
-                          <option value="Sales Rep">Sales Rep</option>
-                          <option value="Sales Manager">Sales Manager</option>
+                          <option value="Worker">Worker</option>
                           <option value="Admin">Admin</option>
+                          {currentUser?.role === 'Super Admin' && (
+                            <option value="Super Admin">Super Admin</option>
+                          )}
                         </select>
                       </label>
                       <button
@@ -2647,7 +2723,7 @@ export function SettingsModal({
                         disabled={!inviteEmail.trim()}
                         className="btn-accent h-[32px] rounded-[8px] px-3.5 text-[13px] font-medium text-white disabled:opacity-50"
                       >
-                        Send Invites
+                        {onCreateUser ? 'Create User' : 'Send Invites'}
                       </button>
                     </div>
                   </form>

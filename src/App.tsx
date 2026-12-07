@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AuthGate } from './components/AuthGate';
 import {
   CreateRecordModal,
   InfoModal,
@@ -13,8 +14,8 @@ import { SearchCommandModal } from './components/SearchCommandModal';
 import { SettingsModal } from './components/SettingsModal';
 import { Sidebar } from './components/Sidebar';
 import { TopHeader } from './components/TopHeader';
-import { APP_CONFIG, type UserProfile } from './config/appConfig';
-import { createEmptyState, DEFAULT_SETTINGS, INITIAL_CRM_STATE } from './data/initialData';
+import type { UserProfile } from './config/appConfig';
+import { createEmptyState } from './data/initialData';
 import type {
   CallLog,
   CrmSettings,
@@ -30,6 +31,7 @@ import type {
   SettingsTabId,
   SimpleSettingEntry,
   Task,
+  TeamUser,
   ViewMode,
 } from './types/crm';
 import {
@@ -38,83 +40,39 @@ import {
   enrichRecordFields,
   formatTimestamp,
 } from './utils/crmEngine';
+import {
+  createUserApi,
+  deleteUserApi,
+  fetchAuthSession,
+  fetchRemoteCrmState,
+  loadLocalCrmState,
+  logoutSession,
+  pushRemoteCrmState,
+  saveLocalCrmState,
+  updateUserProfileApi,
+  updateUserRoleApi,
+  type DbConnectionStatus,
+} from './utils/crmStorage';
 import { runFlowPrompt } from './utils/flowAssistant';
 import { DashboardView } from './views/DashboardView';
 import { EntityListView } from './views/EntityListView';
 import { HomeView } from './views/HomeView';
 
-function loadInitialState(): CrmState {
-  try {
-    const raw = localStorage.getItem(APP_CONFIG.storageKey);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<CrmState>;
-      const profile = parsed.profile ?? APP_CONFIG.defaultUser;
-      return {
-        ...INITIAL_CRM_STATE,
-        ...parsed,
-        profile,
-        settings: {
-          ...DEFAULT_SETTINGS,
-          ...(parsed.settings ?? {}),
-          general: {
-            ...DEFAULT_SETTINGS.general,
-            ...(parsed.settings?.general ?? {}),
-          },
-          dashboardConfig: {
-            ...DEFAULT_SETTINGS.dashboardConfig,
-            ...(parsed.settings?.dashboardConfig ?? {}),
-          },
-          showHomeWidgets: {
-            ...DEFAULT_SETTINGS.showHomeWidgets,
-            ...(parsed.settings?.showHomeWidgets ?? {}),
-          },
-          users:
-            parsed.settings?.users && parsed.settings.users.length > 0
-              ? parsed.settings.users
-              : [
-                  {
-                    id: 'user-owner',
-                    name: profile.name,
-                    email: profile.email,
-                    role: 'Admin',
-                    status: 'Active',
-                    joinedAt: 'Workspace creator',
-                  },
-                ],
-          customViews: parsed.settings?.customViews ?? [],
-          cloudAccount: {
-            ...DEFAULT_SETTINGS.cloudAccount,
-            ...(parsed.settings?.cloudAccount ?? {}),
-          },
-          enrichment: {
-            ...DEFAULT_SETTINGS.enrichment,
-            ...(parsed.settings?.enrichment ?? {}),
-            rules: {
-              ...DEFAULT_SETTINGS.enrichment.rules,
-              ...(parsed.settings?.enrichment?.rules ?? {}),
-            },
-          },
-          telephony: {
-            ...DEFAULT_SETTINGS.telephony,
-            ...(parsed.settings?.telephony ?? {}),
-          },
-          erpnext: {
-            ...DEFAULT_SETTINGS.erpnext,
-            ...(parsed.settings?.erpnext ?? {}),
-          },
-        },
-      };
-    }
-  } catch {
-    // ignore storage errors
-  }
-  return INITIAL_CRM_STATE;
-}
-
 const DEFAULT_SORT: SortConfig = { field: 'lastModified', direction: 'asc' };
 
 export function App() {
-  const [crmState, setCrmState] = useState<CrmState>(loadInitialState);
+  const [crmState, setCrmState] = useState<CrmState>(() => loadLocalCrmState().state);
+  const [dbStatus, setDbStatus] = useState<DbConnectionStatus>('checking');
+  const [authState, setAuthState] = useState<
+    'checking' | 'local' | 'unauthenticated' | 'authenticated'
+  >('checking');
+  const [needsSetup, setNeedsSetup] = useState(false);
+  const [currentUser, setCurrentUser] = useState<TeamUser | null>(null);
+  const hydrationDoneRef = useRef(false);
+  const remoteAvailableRef = useRef(false);
+  const dirtyBeforeHydrationRef = useRef(false);
+  const isFirstPersistEffectRef = useRef(true);
+  const latestStateRef = useRef(crmState);
   const [activePage, setActivePage] = useState<PageId>('home');
   const [viewModeByPage, setViewModeByPage] = useState<Partial<Record<PageId, ViewMode>>>({});
   const [filtersByEntity, setFiltersByEntity] = useState<
@@ -149,12 +107,104 @@ export function App() {
   const [dashboardEditMode, setDashboardEditMode] = useState(false);
   const [dashboardRefreshTick, setDashboardRefreshTick] = useState(0);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(APP_CONFIG.storageKey, JSON.stringify(crmState));
-    } catch {
-      // ignore storage errors
+  const hydrateWorkspaceFromRemote = useCallback(async (signedInUser?: TeamUser | null) => {
+    const remote = await fetchRemoteCrmState();
+    if (!remote.reachable) {
+      remoteAvailableRef.current = false;
+      hydrationDoneRef.current = true;
+      setDbStatus('local');
+      return;
     }
+
+    remoteAvailableRef.current = true;
+    setDbStatus('connected');
+
+    const applySignedInContext = (base: CrmState): CrmState => {
+      const nextUsers =
+        remote.users && remote.users.length > 0 ? remote.users : base.settings.users;
+      const nextProfile: UserProfile = signedInUser
+        ? {
+            name: signedInUser.name,
+            shortName: signedInUser.shortName || signedInUser.name.split(' ')[0] || 'User',
+            initial: signedInUser.name.charAt(0).toLowerCase() || 'u',
+            email: signedInUser.email,
+          }
+        : base.profile;
+      return {
+        ...base,
+        profile: nextProfile,
+        settings: {
+          ...base.settings,
+          users: nextUsers,
+        },
+      };
+    };
+
+    if (remote.initialized && remote.state && !dirtyBeforeHydrationRef.current) {
+      const hydrated = applySignedInContext(remote.state);
+      setCrmState(hydrated);
+      saveLocalCrmState(hydrated);
+    } else {
+      const seeded = applySignedInContext(latestStateRef.current);
+      setCrmState(seeded);
+      saveLocalCrmState(seeded);
+      await pushRemoteCrmState(seeded);
+    }
+    hydrationDoneRef.current = true;
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const session = await fetchAuthSession();
+      if (cancelled) return;
+      if (!session.reachable) {
+        remoteAvailableRef.current = false;
+        hydrationDoneRef.current = true;
+        setAuthState('local');
+        setDbStatus('local');
+        return;
+      }
+
+      setDbStatus('connected');
+      if (!session.authenticated || !session.user) {
+        setNeedsSetup(session.needsSetup);
+        setCurrentUser(null);
+        setAuthState('unauthenticated');
+        return;
+      }
+
+      setCurrentUser(session.user);
+      setNeedsSetup(false);
+      setAuthState('authenticated');
+      await hydrateWorkspaceFromRemote(session.user);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [hydrateWorkspaceFromRemote]);
+
+  useEffect(() => {
+    latestStateRef.current = crmState;
+    saveLocalCrmState(crmState);
+    if (isFirstPersistEffectRef.current) {
+      isFirstPersistEffectRef.current = false;
+      return;
+    }
+    if (!hydrationDoneRef.current) {
+      dirtyBeforeHydrationRef.current = true;
+      return;
+    }
+    if (!remoteAvailableRef.current) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void pushRemoteCrmState(crmState);
+    }, 350);
+    return () => {
+      window.clearTimeout(timer);
+    };
   }, [crmState]);
 
   useEffect(() => {
@@ -631,8 +681,82 @@ export function App() {
     });
   }, []);
 
-  const handleUpdateProfile = useCallback((profile: UserProfile) => {
-    setCrmState((prev) => ({ ...prev, profile }));
+  const handleUpdateProfile = useCallback(
+    (profile: UserProfile) => {
+      setCrmState((prev) => ({ ...prev, profile }));
+      if (authState === 'authenticated') {
+        void updateUserProfileApi({
+          name: profile.name,
+          shortName: profile.shortName,
+          email: profile.email,
+        }).then((updatedUser) => {
+          setCurrentUser(updatedUser);
+        });
+      }
+    },
+    [authState]
+  );
+
+  const handleAuthenticated = useCallback(
+    (user: TeamUser) => {
+      setCurrentUser(user);
+      setNeedsSetup(false);
+      setAuthState('authenticated');
+      void hydrateWorkspaceFromRemote(user);
+    },
+    [hydrateWorkspaceFromRemote]
+  );
+
+  const handleSignOut = useCallback(() => {
+    void logoutSession().catch(() => undefined);
+    hydrationDoneRef.current = false;
+    setCurrentUser(null);
+    setAuthState('unauthenticated');
+  }, []);
+
+  const handleCreateUser = useCallback(
+    async (input: {
+      name: string;
+      email: string;
+      password: string;
+      role: TeamUser['role'];
+    }): Promise<TeamUser> => {
+      const created = await createUserApi(input);
+      setCrmState((prev) => ({
+        ...prev,
+        settings: {
+          ...prev.settings,
+          users: [...prev.settings.users, created],
+        },
+      }));
+      return created;
+    },
+    []
+  );
+
+  const handleUpdateUserRole = useCallback(
+    async (id: string, role: TeamUser['role']): Promise<void> => {
+      const updated = await updateUserRoleApi(id, role);
+      setCrmState((prev) => ({
+        ...prev,
+        settings: {
+          ...prev.settings,
+          users: prev.settings.users.map((u) => (u.id === id ? updated : u)),
+        },
+      }));
+    },
+    []
+  );
+
+  const handleDeleteUser = useCallback(async (id: string): Promise<void> => {
+    await deleteUserApi(id);
+    setCrmState((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        users: prev.settings.users.filter((u) => u.id !== id),
+      },
+    }));
   }, []);
 
   const handleUpdateSettings = useCallback(
@@ -655,8 +779,23 @@ export function App() {
 
   const unreadCount = crmState.notifications.filter((n) => !n.read).length;
 
+  if (authState === 'checking') {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#fafafa] text-[14px] text-[#737373]">
+        Loading CRM workspace…
+      </main>
+    );
+  }
+
+  if (authState === 'unauthenticated') {
+    return <AuthGate needsSetup={needsSetup} onAuthenticated={handleAuthenticated} />;
+  }
+
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-white text-[#171717]">
+    <div
+      data-db-status={dbStatus}
+      className="flex h-screen w-screen overflow-hidden bg-white text-[#171717]"
+    >
       <Sidebar
         activePage={activePage}
         brandName={crmState.settings.brandName}
@@ -665,6 +804,7 @@ export function App() {
         profile={crmState.profile}
         theme={crmState.settings.theme}
         presence={crmState.settings.userPresence}
+        canResetWorkspace={currentUser?.role !== 'Worker'}
         collapsed={sidebarCollapsed}
         unreadNotifications={unreadCount}
         isNotificationsOpen={notificationsOpen}
@@ -686,6 +826,7 @@ export function App() {
         onResetWorkspace={() =>
           setCrmState((prev) => createEmptyState(prev.profile, prev.settings))
         }
+        onSignOut={authState === 'authenticated' ? handleSignOut : undefined}
         onOpenDocumentation={() => setInfoModal('documentation')}
         onOpenAbout={() => setInfoModal('about')}
         onOpenCloud={() => setInfoModal('cloud')}
@@ -908,6 +1049,7 @@ export function App() {
           key={settingsModalTab}
           initialTab={settingsModalTab}
           crmState={crmState}
+          currentUser={currentUser}
           onClose={() => setSettingsModalTab(null)}
           onUpdateProfile={handleUpdateProfile}
           onUpdateSettings={handleUpdateSettings}
@@ -915,6 +1057,9 @@ export function App() {
           onClearWorkspace={() =>
             setCrmState((prev) => createEmptyState(prev.profile, prev.settings))
           }
+          onCreateUser={authState === 'authenticated' ? handleCreateUser : undefined}
+          onUpdateUserRole={authState === 'authenticated' ? handleUpdateUserRole : undefined}
+          onDeleteUser={authState === 'authenticated' ? handleDeleteUser : undefined}
           onSyncLeadSource={handleSyncLeadSource}
           onSubmitWebForm={handleSubmitWebForm}
           onRunWorkflowTest={handleRunWorkflowTest}
@@ -957,6 +1102,7 @@ export function App() {
               : undefined
           }
           crmState={crmState}
+          dbStatus={dbStatus}
           onClose={() => setInfoModal(null)}
           onImportRecords={handleImportRecords}
           onRestoreWorkspace={(nextState) => setCrmState(nextState)}

@@ -10,9 +10,14 @@
     "lint": "oxlint",
     "check": "tsc -b && oxlint && vite build",
     "clean": "node -e \"const fs=require('fs'); for (const p of ['dist','node_modules/.vite','node_modules/.tmp']) fs.rmSync(p,{recursive:true,force:true});\"",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "postinstall": "prisma generate",
+    "db:generate": "prisma generate",
+    "db:push": "prisma db push",
+    "db:studio": "prisma studio"
   },
   "dependencies": {
+    "@prisma/client": "^6.19.3",
     "lucide-react": "^1.88.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
@@ -24,6 +29,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "oxlint": "^1.94.0",
+    "prisma": "^6.19.3",
     "tailwindcss": "^4.3.5",
     "typescript": "~7.0.2",
     "vite": "^8.4.0"

@@ -1,0 +1,141 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Workspace {
+  id           String   @id @default("default")
+  profileJson  String
+  settingsJson String
+  updatedAt    DateTime @updatedAt
+}
+
+model Lead {
+  id            String   @id
+  fullName      String
+  email         String   @default("")
+  organization  String   @default("")
+  status        String   @default("New")
+  source        String   @default("Website")
+  phone         String?
+  website       String?
+  owner         String   @default("")
+  slaPolicyName String?
+  slaStatus     String?
+  createdAt     String?
+  lastModified  String
+}
+
+model Deal {
+  id            String   @id
+  title         String
+  organization  String   @default("")
+  status        String   @default("Qualification")
+  probability   Int      @default(40)
+  amount        Float    @default(0)
+  primaryEmail  String   @default("")
+  owner         String   @default("")
+  slaPolicyName String?
+  slaStatus     String?
+  createdAt     String?
+  lastModified  String
+}
+
+model Contact {
+  id           String  @id
+  salutation   String?
+  name         String
+  email        String  @default("")
+  phone        String  @default("")
+  gender       String?
+  organization String  @default("")
+  designation  String?
+  address      String?
+  status       String  @default("Active")
+  createdAt    String?
+  lastModified String
+}
+
+model Organization {
+  id           String  @id
+  name         String
+  employees    String  @default("11-50")
+  territory    String  @default("North America")
+  industry     String  @default("Software")
+  website      String?
+  createdAt    String?
+  lastModified String
+}
+
+model Note {
+  id           String  @id
+  title        String
+  content      String  @default("")
+  relatedTo    String  @default("General")
+  author       String  @default("")
+  createdAt    String?
+  lastModified String
+}
+
+model Task {
+  id            String  @id
+  title         String
+  priority      String  @default("Medium")
+  assignedTo    String  @default("")
+  status        String  @default("Todo")
+  dueDate       String  @default("")
+  slaPolicyName String?
+  slaStatus     String?
+  createdAt     String?
+  lastModified  String
+}
+
+model CallLog {
+  id              String  @id
+  subject         String
+  telephonyMedium String  @default("Twilio")
+  type            String  @default("Outgoing")
+  status          String  @default("Completed")
+  duration        String  @default("")
+  fromNumber      String  @default("")
+  toNumber        String  @default("")
+  note            String  @default("")
+  createdAt       String?
+  lastModified    String
+}
+
+model Notification {
+  id          String  @id
+  title       String
+  description String  @default("")
+  category    String  @default("System")
+  read        Boolean @default(false)
+  timestamp   String
+}
+
+model User {
+  id           String    @id @default(cuid())
+  name         String
+  email        String    @unique
+  passwordHash String
+  role         String    @default("Worker")
+  shortName    String
+  createdAt    DateTime  @default(now())
+  sessions     Session[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}

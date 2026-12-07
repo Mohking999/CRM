@@ -77,7 +77,8 @@ export interface TeamUser {
   id: string;
   name: string;
   email: string;
-  role: 'Admin' | 'Sales Manager' | 'Sales Rep' | 'Sales User';
+  role: 'Super Admin' | 'Admin' | 'Worker';
+  shortName?: string;
   reportsTo?: string;
   status: 'Active' | 'Invited';
   joinedAt: string;
