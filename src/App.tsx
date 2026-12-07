@@ -35,6 +35,14 @@ import type {
   ViewMode,
 } from './types/crm';
 import {
+  clearAiChatConfig,
+  isAiConfigReady,
+  loadAiChatConfig,
+  saveAiChatConfig,
+  sendAiChatRequest,
+  type AiChatConfig,
+} from './utils/aiChatClient';
+import {
   applyCrmRulesOnSave,
   convertLeadToDeal,
   enrichRecordFields,
@@ -89,6 +97,7 @@ export function App() {
   const [flowConsent, setFlowConsent] = useState<'pending' | 'accepted' | 'rejected'>('pending');
   const [flowMessages, setFlowMessages] = useState<FlowMessage[]>([]);
   const [subAgentLogs, setSubAgentLogs] = useState<string[]>([]);
+  const [aiConfig, setAiConfig] = useState<AiChatConfig>(() => loadAiChatConfig());
 
   const [recordModal, setRecordModal] = useState<{
     entity: EntityPageId;
@@ -268,8 +277,23 @@ export function App() {
     [activePage]
   );
 
+  const handleClearFlowChat = useCallback(() => {
+    setFlowMessages([]);
+    setSubAgentLogs([]);
+  }, []);
+
+  const handleChangeAiConfig = useCallback((next: AiChatConfig) => {
+    setAiConfig(next);
+    saveAiChatConfig(next);
+  }, []);
+
+  const handleClearAiConfig = useCallback(() => {
+    const reset = clearAiChatConfig();
+    setAiConfig(reset);
+  }, []);
+
   const handleSendFlowMessage = useCallback(
-    (text: string, customEndpoint?: { url: string; model: string; apiKey: string }) => {
+    (text: string) => {
       const now = formatTimestamp(crmState.settings.timezone);
       const result = runFlowPrompt(text, crmState);
       if (result.mutateState) {
@@ -288,47 +312,40 @@ export function App() {
         timestamp: now,
       };
       const assistantId = `msg-a-${Date.now() + 1}`;
+      const usingRemoteAi = isAiConfigReady(aiConfig);
       const assistantMsg: FlowMessage = {
         id: assistantId,
         role: 'assistant',
-        content: result.reply,
+        content: usingRemoteAi ? `Thinking with ${aiConfig.model}…` : result.reply,
         timestamp: now,
       };
+      const priorHistory = flowMessages;
       setFlowMessages((prev) => [...prev, userMsg, assistantMsg]);
 
-      if (customEndpoint?.apiKey && customEndpoint.url) {
-        void fetch(`${customEndpoint.url.replace(/\/$/, '')}/chat/completions`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${customEndpoint.apiKey}`,
-          },
-          body: JSON.stringify({
-            model: customEndpoint.model || 'gpt-4.1-mini',
-            messages: [
-              {
-                role: 'system',
-                content: `You are Flow CRM Assistant. Workspace data: ${crmState.leads.length} leads, ${crmState.deals.length} deals, ${crmState.tasks.length} tasks.`,
-              },
-              { role: 'user', content: text },
-            ],
-          }),
-        })
-          .then((r) => r.json())
-          .then((data: { choices?: Array<{ message?: { content?: string } }> }) => {
-            const remoteText = data?.choices?.[0]?.message?.content;
-            if (remoteText) {
-              setFlowMessages((prev) =>
-                prev.map((m) => (m.id === assistantId ? { ...m, content: remoteText } : m))
-              );
-            }
+      if (usingRemoteAi) {
+        void sendAiChatRequest(aiConfig, priorHistory, text, crmState)
+          .then((remoteText) => {
+            setFlowMessages((prev) =>
+              prev.map((m) => (m.id === assistantId ? { ...m, content: remoteText } : m))
+            );
+            setSubAgentLogs((prev) => [
+              `[${now}] AI (${aiConfig.provider}:${aiConfig.model}) responded`,
+              ...prev,
+            ].slice(0, 40));
           })
-          .catch(() => {
-            // Keep local CRM execution reply if remote endpoint fails
+          .catch((err) => {
+            const reason = err instanceof Error ? err.message : 'Request failed';
+            setFlowMessages((prev) =>
+              prev.map((m) =>
+                m.id === assistantId
+                  ? { ...m, content: `${result.reply}\n\n[AI API Error: ${reason}]` }
+                  : m
+              )
+            );
           });
       }
     },
-    [crmState]
+    [aiConfig, crmState, flowMessages]
   );
 
   const handleSaveRecord = useCallback(
@@ -711,6 +728,8 @@ export function App() {
     void logoutSession().catch(() => undefined);
     hydrationDoneRef.current = false;
     setCurrentUser(null);
+    setFlowMessages([]);
+    setSubAgentLogs([]);
     setAuthState('unauthenticated');
   }, []);
 
@@ -823,9 +842,10 @@ export function App() {
         onChangePresence={(userPresence) =>
           handleUpdateSettings((prev) => ({ ...prev, userPresence }))
         }
-        onResetWorkspace={() =>
-          setCrmState((prev) => createEmptyState(prev.profile, prev.settings))
-        }
+        onResetWorkspace={() => {
+          setCrmState((prev) => createEmptyState(prev.profile, prev.settings));
+          handleClearFlowChat();
+        }}
         onSignOut={authState === 'authenticated' ? handleSignOut : undefined}
         onOpenDocumentation={() => setInfoModal('documentation')}
         onOpenAbout={() => setInfoModal('about')}
@@ -878,6 +898,7 @@ export function App() {
               handleSendFlowMessage(prompt);
             }}
             onOpenFlowDrawer={() => setFlowOpen(true)}
+            onClearFlowChats={handleClearFlowChat}
             onSelectRecord={(entity, record) => setDetailModal({ entity, record })}
             onToggleWidget={(widget) =>
               handleUpdateSettings((prev) => ({
@@ -940,12 +961,12 @@ export function App() {
         consentStatus={flowConsent}
         messages={flowMessages}
         subAgentLogs={subAgentLogs}
+        aiConfig={aiConfig}
         onChangeConsent={setFlowConsent}
+        onChangeAiConfig={handleChangeAiConfig}
+        onClearAiConfig={handleClearAiConfig}
         onSendMessage={handleSendFlowMessage}
-        onClearMessages={() => {
-          setFlowMessages([]);
-          setSubAgentLogs([]);
-        }}
+        onClearMessages={handleClearFlowChat}
         onClose={() => setFlowOpen(false)}
       />
 
@@ -1054,9 +1075,10 @@ export function App() {
           onUpdateProfile={handleUpdateProfile}
           onUpdateSettings={handleUpdateSettings}
           onRestoreWorkspace={(nextState) => setCrmState(nextState)}
-          onClearWorkspace={() =>
-            setCrmState((prev) => createEmptyState(prev.profile, prev.settings))
-          }
+          onClearWorkspace={() => {
+            setCrmState((prev) => createEmptyState(prev.profile, prev.settings));
+            handleClearFlowChat();
+          }}
           onCreateUser={authState === 'authenticated' ? handleCreateUser : undefined}
           onUpdateUserRole={authState === 'authenticated' ? handleUpdateUserRole : undefined}
           onDeleteUser={authState === 'authenticated' ? handleDeleteUser : undefined}

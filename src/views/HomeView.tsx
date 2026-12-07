@@ -19,6 +19,7 @@ interface HomeViewProps {
   editMode: boolean;
   onAskFlow: (prompt: string) => void;
   onOpenFlowDrawer: () => void;
+  onClearFlowChats?: () => void;
   onSelectRecord: (entity: EntityPageId, record: AnyCrmRecord) => void;
   onToggleWidget: (widget: keyof CrmSettings['showHomeWidgets']) => void;
 }
@@ -32,6 +33,7 @@ export function HomeView({
   editMode,
   onAskFlow,
   onOpenFlowDrawer,
+  onClearFlowChats,
   onSelectRecord,
   onToggleWidget,
 }: HomeViewProps) {
@@ -264,6 +266,18 @@ export function HomeView({
                         ))
                     )}
                   </div>
+                  {flowMessages.length > 0 && onClearFlowChats && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClearFlowChats();
+                        setChatsOpen(false);
+                      }}
+                      className="mt-2 w-full rounded-[6px] border border-[#ededed] px-2 py-1 text-center text-[12px] font-medium text-[#525252] hover:bg-[#f5f5f5] hover:text-[#171717]"
+                    >
+                      Clear all chats
+                    </button>
+                  )}
                 </div>
               )}
             </div>
